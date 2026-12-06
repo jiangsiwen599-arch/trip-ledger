@@ -100,7 +100,11 @@ canvas {
 #app {
     display: flex;
     flex-direction: column;
-    height: var(--app-h);
+    /* 不再依赖 JS 量出来的 --app-h：那是在 WebView 还没定稿时测的，
+       在 iOS 壳里会偏小，底部露出一截原生底色。
+       100dvh 直接跟可视高度走，老引擎退回到 100vh。 */
+    height: 100vh;
+    height: 100dvh;
     width: 100%;
     max-width: 480px;
     margin: 0 auto;

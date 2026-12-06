@@ -2,8 +2,9 @@
     "appId": "com.huaka.tripledger",
     "appName": "差旅流水",
     "webDir": "web",
+    "backgroundColor": "#f2f2f7",
     "ios": {
-        "contentInset": "always",
+        "contentInset": "never",
         "limitsNavigationsToAppBoundDomains": false
     },
     "server": {

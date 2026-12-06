@@ -1,5 +1,5 @@
 /* 由 tools/build_web.js 生成，请勿直接编辑 */
-const VERSION = 'v-0f2531863e';
+const VERSION = 'v-ed07a1dae8';
 const ASSETS = [
     "./index.html",
     "./manifest.webmanifest",
