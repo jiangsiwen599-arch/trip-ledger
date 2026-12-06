@@ -37,6 +37,9 @@ body {
     -webkit-tap-highlight-color: transparent;
     -webkit-user-select: none;
     user-select: none;
+    /* 长按不弹系统菜单（图片「存储图像」、链接预览、文字放大镜）。
+       这是网页和原生 App 观感差别最大的一处，小程序里根本没有这些菜单。 */
+    -webkit-touch-callout: none;
     overscroll-behavior: none;
     touch-action: manipulation;
 }
@@ -60,6 +63,8 @@ textarea {
     appearance: none;
     -webkit-user-select: text;
     user-select: text;
+    /* 输入框要保留长按光标与粘贴菜单 */
+    -webkit-touch-callout: default;
 }
 
 /* placeholder-class 在 Web 里无法按类生效，用统一颜色近似 --label-3 */
@@ -73,8 +78,12 @@ textarea::-webkit-input-placeholder {
     color: rgba(60, 60, 67, 0.3);
 }
 
+/* 图片：既不许拖动，也不许长按弹「存储图像」 */
 img {
-    -webkit-touch-callout: default;
+    -webkit-user-drag: none;
+    -webkit-touch-callout: none;
+    user-select: none;
+    pointer-events: auto;
 }
 
 /* 小程序里的基础元素语义 */
@@ -178,12 +187,16 @@ canvas {
     flex: 1 1 auto;
     position: relative;
     overflow: hidden;
+    /* 成为页内 position:fixed 元素的包含块。
+       小程序里 fixed 相对「页面区域」（不含导航栏与 tabbar），浏览器里默认
+       相对整个视口，不加这句底部按钮会压到 tabbar 上。
+       必须加在 #stage（自身不滚动）而不是 #stage > div（滚动容器）——
+       包含块若是滚动容器，fixed 元素会随内容一起滚走。 */
+    transform: translateZ(0);
 }
 
 /* 每个页面一个滚动容器，切页时各自保留滚动位置。
-   transform 让容器成为 fixed 定位的参照物 —— 小程序里 position:fixed 相对
-   「页面区域」（不含导航栏与 tabbar），浏览器里默认相对整个视口，
-   不加这一句底部按钮会压到 tabbar 上。 */
+   这里只负责滚动，不再加 transform —— 见 #stage 的注释。 */
 #stage > div {
     position: absolute;
     inset: 0;
@@ -191,7 +204,6 @@ canvas {
     overflow-x: hidden;
     -webkit-overflow-scrolling: touch;
     overscroll-behavior-y: contain;
-    transform: translateZ(0);
 }
 
 #tabbar {

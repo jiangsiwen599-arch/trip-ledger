@@ -121,7 +121,8 @@
     bottom: 0;
     left: 0;
     z-index: 801;
-    padding-bottom: env(safe-area-inset-bottom);
+    /* 弹层上边缘贴 tab 栏顶部，安全区已由 tab 栏处理，这里不再重复避让 */
+    padding-bottom: 20rpx;
     border-radius: 28rpx 28rpx 0 0;
     background: #ffffff;
 }

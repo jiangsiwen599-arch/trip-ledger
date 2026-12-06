@@ -293,9 +293,15 @@
     right: 0;
     bottom: 0;
     left: 0;
-    padding: 16rpx var(--gap) calc(16rpx + env(safe-area-inset-bottom));
+    /* 下边界是 tab 栏顶部，不是屏幕底：tab 栏已经吃过一次安全区，
+       这里再加 env(safe-area-inset-bottom) 会白多出 34px，按钮看起来悬在空中。
+       bottom 落在内容区底边，所以只留视觉内边距。 */
+    padding: 16rpx var(--gap);
     border-top: 1rpx solid var(--sep);
-    background: rgba(255, 255, 255, 0.94);
+    /* 半透明必须配毛玻璃，否则底下的行会透出字影，看着像没对齐 */
+    background: rgba(255, 255, 255, 0.92);
+    -webkit-backdrop-filter: saturate(180%) blur(20px);
+    backdrop-filter: saturate(180%) blur(20px);
 }
 
 .bar-btn {

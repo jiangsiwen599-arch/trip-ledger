@@ -220,15 +220,24 @@
     text-align: center;
 }
 
+/* 底部动作条在真机上要额外避让 Home 指示条（34px），全局留白 180rpx 不够，
+   滚到底时最后一块内容会被压住。二级页单独补上这部分。 */
+.page {
+    padding-bottom: calc(180rpx + env(safe-area-inset-bottom));
+}
+
 .actions {
     position: fixed;
     right: 0;
     bottom: 0;
     left: 0;
     display: flex;
+    /* 二级页没有 tab 栏，内容区一直铺到屏幕底，所以这里要自己避让 Home 指示条 */
     padding: 16rpx var(--gap) calc(16rpx + env(safe-area-inset-bottom));
     border-top: 1rpx solid var(--sep);
-    background: rgba(255, 255, 255, 0.94);
+    background: rgba(255, 255, 255, 0.92);
+    -webkit-backdrop-filter: saturate(180%) blur(20px);
+    backdrop-filter: saturate(180%) blur(20px);
     gap: 20rpx;
 }
 

@@ -19,8 +19,11 @@
 }
 
 .flabel {
-    width: 140rpx;
+    /* 原来写死 140rpx（约 73px），五个字的标签（如「驻场自动记」）放不下会折成两行。
+       改成最小宽度：四字标签仍对齐，长标签自然撑开；值列本来就右对齐，不受影响。 */
+    min-width: 140rpx;
     flex-shrink: 0;
+    white-space: nowrap;
     color: var(--label);
     font-size: var(--fs-body);
 }
@@ -72,7 +75,11 @@
 
 .fswitch {
     flex: 1;
-    text-align: right;
+    /* 开关是块级元素，text-align 对它无效，得用 flex 推到最右，
+       否则紧贴标签文字，看着像挤在一起。 */
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
 }
 
 .every {

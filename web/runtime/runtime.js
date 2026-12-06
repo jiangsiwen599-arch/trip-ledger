@@ -190,6 +190,9 @@
             var icon = document.createElement('img');
             icon.src = item.icon;
             icon.alt = '';
+            // 不加这句浏览器就允许按住图标拖动（网页行为，小程序里没有）
+            icon.setAttribute('draggable', 'false');
+            icon.setAttribute('decoding', 'async');
 
             var label = document.createElement('span');
             label.textContent = item.text;

@@ -547,9 +547,13 @@ body{
     right: 0;
     bottom: 0;
     left: 0;
-    padding: calc(var(--rpx) * 16) var(--gap) calc(calc(var(--rpx) * 16) + env(safe-area-inset-bottom));
+    
+    padding: calc(var(--rpx) * 16) var(--gap);
     border-top: calc(var(--rpx) * 1) solid var(--sep);
-    background: rgba(255, 255, 255, 0.94);
+    
+    background: rgba(255, 255, 255, 0.92);
+    -webkit-backdrop-filter: saturate(180%) blur(20px);
+    backdrop-filter: saturate(180%) blur(20px);
 }.page-index .bar-btn{
     width: 100%;
 }.page-index .reminder{
@@ -757,15 +761,20 @@ body{
     color: var(--red);
     font-size: var(--fs-footnote);
     text-align: center;
+}.page-entry .page{
+    padding-bottom: calc(calc(var(--rpx) * 180) + env(safe-area-inset-bottom));
 }.page-entry .actions{
     position: fixed;
     right: 0;
     bottom: 0;
     left: 0;
     display: flex;
+    
     padding: calc(var(--rpx) * 16) var(--gap) calc(calc(var(--rpx) * 16) + env(safe-area-inset-bottom));
     border-top: calc(var(--rpx) * 1) solid var(--sep);
-    background: rgba(255, 255, 255, 0.94);
+    background: rgba(255, 255, 255, 0.92);
+    -webkit-backdrop-filter: saturate(180%) blur(20px);
+    backdrop-filter: saturate(180%) blur(20px);
     gap: calc(var(--rpx) * 20);
 }.page-entry .del{
     width: calc(var(--rpx) * 180);
@@ -858,7 +867,8 @@ body{
     bottom: 0;
     left: 0;
     z-index: 801;
-    padding-bottom: env(safe-area-inset-bottom);
+    
+    padding-bottom: calc(var(--rpx) * 20);
     border-radius: calc(var(--rpx) * 28) calc(var(--rpx) * 28) 0 0;
     background: #ffffff;
 }.page-reports .cp-head{
@@ -1376,8 +1386,10 @@ body{
 }.page-settings .sheet > .frow + .frow, .page-settings .sheet > .row-tip + .frow{
     border-top-color: var(--sep);
 }.page-settings .flabel{
-    width: calc(var(--rpx) * 140);
+    
+    min-width: calc(var(--rpx) * 140);
     flex-shrink: 0;
+    white-space: nowrap;
     color: var(--label);
     font-size: var(--fs-body);
 }.page-settings .finput{
@@ -1411,7 +1423,10 @@ body{
     font-size: var(--fs-caption2);
 }.page-settings .fswitch{
     flex: 1;
-    text-align: right;
+    
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
 }.page-settings .every{
     max-width: calc(var(--rpx) * 120);
 }.page-settings .chips{
