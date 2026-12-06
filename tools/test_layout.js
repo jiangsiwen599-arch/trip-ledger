@@ -214,8 +214,10 @@ async function measure(page) {
         const posAfter = await page.evaluate(() => {
             const hosts = Array.prototype.slice.call(document.querySelectorAll('#stage > div'));
             const host = hosts.filter((el) => getComputedStyle(el).display !== 'none').pop();
-            host.style.paddingBottom = '1200px';
-            host.scrollTop = host.scrollHeight;
+            // 页面拆成位移层(host) + 滚动层(.mp-scroll)，这里要滚里面那层
+            const scroller = host.querySelector('.mp-scroll');
+            scroller.style.paddingBottom = '1200px';
+            scroller.scrollTop = scroller.scrollHeight;
             return new Promise((resolve) => {
                 requestAnimationFrame(() => {
                     requestAnimationFrame(() => {
@@ -226,7 +228,7 @@ async function measure(page) {
                         const hit = document.elementFromPoint(cx, cy);
                         resolve({
                             panel: [Math.round(pr.left), Math.round(pr.top), Math.round(pr.right), Math.round(pr.bottom)],
-                            scrollTop: host.scrollTop,
+                            scrollTop: scroller.scrollTop,
                             hitInside: !!(hit && (hit === panel || panel.contains(hit))),
                             hitCls: hit ? String(hit.className).slice(0, 30) : '(null)',
                         });

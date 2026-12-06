@@ -35,32 +35,16 @@ function plugin(name) {
     return (cap.Plugins && cap.Plugins[name]) || null;
 }
 
-/** UTF-8 文本 → base64，Capacitor 的 Filesystem 只收 base64 */
-function toBase64(text) {
-    if (typeof TextEncoder !== 'undefined' && typeof btoa === 'function') {
-        const bytes = new TextEncoder().encode(text);
-        let binary = '';
-        for (let i = 0; i < bytes.length; i += 1) {
-            binary += String.fromCharCode(bytes[i]);
-        }
-        return btoa(binary);
-    }
-    // 兜底：小程序环境没有 btoa
-    if (typeof wx !== 'undefined' && wx && wx.getFileSystemManager) {
-        return '';
-    }
-    return '';
-}
-
 function saveNative(name, text) {
     const fs = plugin('Filesystem');
     const share = plugin('Share');
     if (!fs || typeof fs.writeFile !== 'function') {
         return Promise.resolve({ ok: false, reason: 'no-filesystem' });
     }
-    const data = toBase64(text);
+    // 直接按 utf8 写。别再自己转 base64 —— 转一次再让插件解一次，
+    // 只要有一边没按约定来，落盘的就是 base64 文本，Excel 打不开。
     return fs
-        .writeFile({ path: name, data: data, directory: 'CACHE', encoding: 'base64' })
+        .writeFile({ path: name, data: text, directory: 'CACHE', encoding: 'utf8' })
         .then(function (res) {
             const uri = res && res.uri;
             if (share && typeof share.share === 'function' && uri) {
@@ -154,6 +138,5 @@ function saveText(name, text) {
 }
 
 module.exports = {
-    toBase64,
     saveText,
 };
