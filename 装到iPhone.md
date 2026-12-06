@@ -49,20 +49,21 @@ Windows 上产不出 iOS 安装包，必须用 macOS 编译。所以编译放到
 
 **第 2 步：建仓库并推代码**
 
-在本目录 `D:\报销程序` 打开命令行：
+仓库已经在本地建好并提交了（95 个文件，含流水线配置），你不用再 `git init`。
+
+先在 GitHub 网页上建一个空仓库，名字 `trip-ledger`，**不要勾选** 添加 README / .gitignore / license。
+
+然后在 `D:\报销程序` 下执行（把 `你的用户名` 换掉）：
 
 ```bash
-git init
-git add .
-git commit -m "差旅流水单"
 git branch -M main
 git remote add origin https://github.com/你的用户名/trip-ledger.git
 git push -u origin main
 ```
 
-推之前先在 GitHub 网页上建一个空仓库 `trip-ledger`，**不要勾选** 添加 README。
+> 建议建成 **Public**（公开）仓库：私有仓库跑 macOS 编译要消耗免费额度，公开仓库不限量。代码公开对你没影响。
+> 推送时如果弹出登录框，用 GitHub 的 **Personal Access Token** 当密码（Settings → Developer settings → Tokens (classic) → 生成一个带 `repo` 权限的）。
 
-> 建议建成 **Public**（公开）仓库：私有仓库的 macOS 编译要消耗免费额度，公开仓库不限量。代码公开对你没影响。
 
 **第 3 步：等编译**
 
@@ -74,18 +75,18 @@ git push -u origin main
 
 **第 4 步：Windows 上装驱动**
 
-Sideloadly 签名需要电脑认得出 iPhone：
-
-- 装 **iTunes**（微软商店版也行）或 **iCloud for Windows**
-- 数据线连上 iPhone，手机上点「信任此电脑」
+你这台机器已经装了 **Apple Mobile Device Support**（`AppleMobileDeviceService.exe` 在）和 **爱思助手**，驱动这一关已经过了。数据线连上 iPhone，手机上点「信任此电脑」即可。
 
 **第 5 步：签名安装**
 
-1. 下载 **Sideloadly**：https://sideloadly.io
-2. 打开，把 `trip-ledger.ipa` 拖进去
-3. Apple ID 填你自己的（不用买开发者账号）
-4. 点 Start，输入 Apple ID 密码
-5. 手机上会多一个 App，第一次打开要去 **设置 → 通用 → VPN与设备管理** 里信任一下
+1. 下载 **Sideloadly**：https://sideloadly.io（免安装，解压即用）
+2. 打开，把 `trip-ledger.ipa` 拖进去，设备选你的 iPhone
+3. Apple ID 填你自己的（不用买开发者账号），点 Start
+4. 输入 Apple ID 密码；如果开了双重认证，会弹一个验证码框，填手机上收到的 6 位
+5. 手机上会多一个 App，第一次打开要去 **设置 → 通用 → VPN与设备管理** 里点「信任」
+
+> 也可以用已经装好的**爱思助手**：工具箱 → IPA 签名 → 选 ipa → 填 Apple ID → 签名后直接安装。效果一样，但它偶尔会要求装个辅助组件，Sideloadly 更干净。
+
 
 **第 6 步：每 7 天续一次**
 
