@@ -1190,7 +1190,13 @@ const PAGE = {
         this.setData({ confirmShow: false, confirmKind: '', pendingImport: null });
         if (kind === 'clear') {
             store.clearAll();
-            this.setData({ tipText: '已清空' });
+            // 清空后自动补贴会立刻把历史天数重新补回来，
+            // 看起来就像「没清掉」。所以把起点挪到今天，从今天重新记。
+            const auto = store.getSettings().autoSubsidy;
+            if (auto.on) {
+                store.saveSettings({ autoSubsidy: { startDate: dateUtil.today(), skipDates: [] } });
+            }
+            this.setData({ tipText: auto.on ? '已清空，驻场补贴从今天重新开始' : '已清空' });
             this.load();
             return;
         }

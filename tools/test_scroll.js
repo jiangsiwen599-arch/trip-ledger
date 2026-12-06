@@ -61,9 +61,9 @@ function check(name, ok, detail) {
             tabbar: r('tabbar'),
             navbarPos: getComputedStyle(document.getElementById('navbar')).position,
             stageOverflow: getComputedStyle(stage).overflow,
-            hostOverflow: getComputedStyle(document.querySelector('#stage > div')).overflowY,
+            hostOverflow: getComputedStyle(document.querySelector('#stage > div .mp-scroll')).overflowY,
             stageTransform: getComputedStyle(stage).transform,
-            hostTransform: getComputedStyle(document.querySelector('#stage > div')).transform,
+            hostTransform: getComputedStyle(document.querySelector('#stage > div .mp-scroll')).transform,
         };
     });
 
@@ -74,7 +74,8 @@ function check(name, ok, detail) {
     check('#stage 自身不滚动', frame.stageOverflow === 'hidden', frame.stageOverflow);
     check('页面容器负责滚动', frame.hostOverflow === 'auto' || frame.hostOverflow === 'scroll', frame.hostOverflow);
     check('#stage 是 fixed 的包含块（有 transform）', frame.stageTransform !== 'none', frame.stageTransform);
-    check('滚动容器不再是 fixed 包含块（无 transform）', frame.hostTransform === 'none', frame.hostTransform);
+    // 滚动层绝不能有 transform：一旦有，页内 fixed 按钮条就会以它为包含块，跟着内容滚走
+    check('滚动层不是 fixed 包含块（无 transform）', frame.hostTransform === 'none', frame.hostTransform);
 
     /* ---------- 2. 「记一笔」页：底部动作条在滚动中不动 ---------- */
     console.log('\n[2] 页内固定按钮条');
@@ -92,17 +93,18 @@ function check(name, ok, detail) {
         if (!host || !bar) return null;
         // 「记一笔」内容刚好比一屏多几像素，滚不动。补一段临时高度来验证滚动机制本身，
         // 不改业务样式，测完即随页面销毁。
-        host.style.paddingBottom = '600px';
+        const scroller = host.querySelector('.mp-scroll');
+        scroller.style.paddingBottom = '600px';
         const b = bar.getBoundingClientRect();
         const s = stage.getBoundingClientRect();
         return {
             barTop: Math.round(b.top),
             barBottom: Math.round(b.bottom),
             stageBottom: Math.round(s.bottom),
-            scrollH: host.scrollHeight,
-            clientH: host.clientHeight,
-            scrollTop: host.scrollTop,
-            scrollable: host.scrollHeight > host.clientHeight + 4,
+            scrollH: scroller.scrollHeight,
+            clientH: scroller.clientHeight,
+            scrollTop: scroller.scrollTop,
+            scrollable: scroller.scrollHeight > scroller.clientHeight + 4,
         };
     });
 
@@ -114,7 +116,8 @@ function check(name, ok, detail) {
         const after = await page.evaluate(() => {
             const hosts = Array.prototype.slice.call(document.querySelectorAll('#stage > div'));
             const host = hosts.filter((el) => getComputedStyle(el).display !== 'none').pop();
-            host.scrollTop = host.scrollHeight;
+            const scroller = host.querySelector('.mp-scroll');
+            scroller.scrollTop = scroller.scrollHeight;
             return new Promise((resolve) => {
                 requestAnimationFrame(() => {
                     requestAnimationFrame(() => {
@@ -123,7 +126,7 @@ function check(name, ok, detail) {
                         resolve({
                             barTop: Math.round(b.top),
                             barBottom: Math.round(b.bottom),
-                            scrollTop: host.scrollTop,
+                            scrollTop: scroller.scrollTop,
                         });
                     });
                 });

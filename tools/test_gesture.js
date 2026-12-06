@@ -173,30 +173,31 @@ function swipeScript(fromX, toX, y, steps) {
     await wait(700);
 
     const scroll = await page.evaluate(async () => {
-        const host = MP.stack[MP.stack.length - 1].host;
-        const root = host.firstElementChild || host;
+        const entry = MP.stack[MP.stack.length - 1];
+        const scroller = entry.scroller;
+        const root = scroller.firstElementChild || scroller;
         // 人为撑高内容，制造足够滚动空间，好观察抬起行为
         root.style.paddingBottom = '1400px';
 
-        const inputs = Array.from(host.querySelectorAll('input'));
+        const inputs = Array.from(entry.host.querySelectorAll('input'));
         const first = inputs[0];
         if (!first) {
             return { ok: false, reason: '没有 input' };
         }
 
-        host.scrollTop = host.scrollHeight;
+        scroller.scrollTop = scroller.scrollHeight;
         await new Promise((r) => setTimeout(r, 60));
-        const before = host.scrollTop;
+        const before = scroller.scrollTop;
 
         first.focus();
         await new Promise((r) => setTimeout(r, 900));
 
         const rect = first.getBoundingClientRect();
-        const hostRect = host.getBoundingClientRect();
+        const hostRect = scroller.getBoundingClientRect();
         return {
             ok: true,
             before,
-            after: host.scrollTop,
+            after: scroller.scrollTop,
             visible: rect.top >= hostRect.top - 1 && rect.bottom <= hostRect.bottom + 1,
             inputCount: inputs.length,
         };

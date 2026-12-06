@@ -200,9 +200,16 @@ canvas {
     transform: translateZ(0);
 }
 
-/* 每个页面一个滚动容器，切页时各自保留滚动位置。
-   这里只负责滚动，不再加 transform —— 见 #stage 的注释。 */
+/* 每个页面两层：外层只做整页位移（右滑返回），内层负责滚动。
+   必须分开——滚动容器一旦被 transform，页内 position:fixed 的元素
+   会以它为包含块，跟着滚动一起偏移，按钮条就会跑到页面中间。 */
 #stage > div {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+}
+
+#stage > div > .mp-scroll {
     position: absolute;
     inset: 0;
     overflow-y: auto;

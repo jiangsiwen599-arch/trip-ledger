@@ -51,7 +51,7 @@ const SEED = () => {
     await new Promise((r) => setTimeout(r, 900));
 
     const before = await p.evaluate(() => {
-        const host = document.querySelector('#stage > div');
+        const host = document.querySelector('.mp-scroll');
         host.scrollTop = 260;
         return { top: host.scrollTop, scrollH: host.scrollHeight, clientH: host.clientHeight };
     });
@@ -69,7 +69,7 @@ const SEED = () => {
     await new Promise((r) => setTimeout(r, 1200));
 
     const after = await p.evaluate(() => {
-        const host = document.querySelector('#stage > div');
+        const host = document.querySelector('.mp-scroll');
         const monthText = (document.querySelector('.fb-month-text') || {}).textContent || '';
         return { top: host.scrollTop, chips: [monthText.trim()] };
     });

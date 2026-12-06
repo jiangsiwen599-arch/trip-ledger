@@ -291,7 +291,8 @@
         }
         var entry = currentEntry();
         var host = entry && entry.host;
-        if (!host) {
+        var scroller = entry && entry.scroller;
+        if (!host || !scroller) {
             return;
         }
 
@@ -306,9 +307,9 @@
         var slack = 12;
 
         if (elRect.bottom > bottomLimit) {
-            host.scrollTop += elRect.bottom - bottomLimit + slack;
+            scroller.scrollTop += elRect.bottom - bottomLimit + slack;
         } else if (elRect.top < topLimit) {
-            host.scrollTop -= topLimit - elRect.top + slack;
+            scroller.scrollTop -= topLimit - elRect.top + slack;
         }
     }
 
@@ -434,6 +435,9 @@
             setTimeout(function () {
                 state.host.style.transition = '';
                 state.host.style.transform = '';
+                // 强制一次重排：WKWebView 里清掉 transform 后，
+                // 以它为包含块的 position:fixed 元素（底部按钮条）有时不会自己回到原位
+                void state.host.offsetHeight;
                 if (commit) {
                     MP.router.navigateBack();
                 }
@@ -455,19 +459,19 @@
 
     function rememberScroll() {
         var entry = currentEntry();
-        if (entry && entry.host) {
-            scrollMemo[entry.name] = entry.host.scrollTop;
+        if (entry && entry.scroller) {
+            scrollMemo[entry.name] = entry.scroller.scrollTop;
         }
     }
 
     function restoreScroll(entry) {
         var top = scrollMemo[entry.name] || 0;
-        if (top <= 0 || !entry.host) {
+        if (top <= 0 || !entry.scroller) {
             return;
         }
         var apply = function () {
-            if (entry.host && entry.host.scrollTop !== top) {
-                entry.host.scrollTop = top;
+            if (entry.scroller && entry.scroller.scrollTop !== top) {
+                entry.scroller.scrollTop = top;
             }
         };
         // onShow 里的 setData 是异步渲染的，等两拍再补，避免被内容高度截断
@@ -481,19 +485,26 @@
     function mountEntry(name, query) {
         var inst = createInstance(name, query);
 
+        // 两层：host 负责「整页位移」（右滑跟手），scroller 负责「滚动内容」。
+        // 不能合并成一层——一旦滚动容器自己被 transform，页内 position:fixed
+        // 的按钮条会以它为包含块，跟着滚动偏移，看起来就是按钮跑到页面中间了。
         var host = document.createElement('div');
         host.className = 'page-' + name;
         host.dataset.host = String((MP.hostSeq += 1));
+
+        var scroller = document.createElement('div');
+        scroller.className = 'mp-scroll';
+        host.appendChild(scroller);
         dom.stage.appendChild(host);
 
-        var entry = { name: name, query: query, inst: inst, host: host };
+        var entry = { name: name, query: query, inst: inst, host: host, scroller: scroller };
 
         if (typeof inst.onLoad === 'function') {
             inst.onLoad.call(inst, query);
         }
 
         inst.__mounted = true;
-        inst.__renderer.mount(inst.__template, host);
+        inst.__renderer.mount(inst.__template, scroller);
         if (typeof inst.onReady === 'function') {
             inst.onReady.call(inst);
         }
