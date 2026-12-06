@@ -40,6 +40,16 @@ jobs:
       - name: 同步 Web 资源
         run: npx cap sync ios
 
+      - name: 补定位权限说明（App 里要弹「是否允许定位」）
+        run: |
+          PLIST="ios/App/App/Info.plist"
+          test -f "$PLIST" || { echo "找不到 Info.plist"; exit 1; }
+          /usr/libexec/PlistBuddy -c "Delete :NSLocationWhenInUseUsageDescription" "$PLIST" 2>/dev/null || true
+          /usr/libexec/PlistBuddy -c "Add :NSLocationWhenInUseUsageDescription string '用来判断你在哪个城市，给补贴记录自动填上城市名，方便月底对账。'" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Delete :NSLocationAlwaysAndWhenInUseUsageDescription" "$PLIST" 2>/dev/null || true
+          /usr/libexec/PlistBuddy -c "Add :NSLocationAlwaysAndWhenInUseUsageDescription string '用来判断你在哪个城市，给补贴记录自动填上城市名。'" "$PLIST"
+          /usr/libexec/PlistBuddy -c "Print :NSLocationWhenInUseUsageDescription" "$PLIST"
+
       - name: 安装 CocoaPods 依赖
         run: |
           cd ios/App

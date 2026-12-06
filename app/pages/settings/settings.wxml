@@ -40,6 +40,15 @@
             <view class="frow">
                 <text class="flabel">驻场地点</text>
                 <input class="finput" value="{{autoPlace}}" bindblur="handleAutoPlaceBlur" placeholder="如 渭南" placeholder-class="ph" />
+                <text class="fclear" bindtap="handleAutoLocate">{{locating ? '定位中…' : '定位'}}</text>
+            </view>
+            <view class="frow">
+                <text class="flabel">跳过节假日</text>
+                <view class="fswitch">
+                    <view class="sw {{autoSkipHolidays ? 'sw-on' : ''}}" bindtap="handleSkipHolidays">
+                        <view class="sw-knob"></view>
+                    </view>
+                </view>
             </view>
             <view class="frow" data-field="startDate" data-extra="auto" data-value="{{autoStart}}" bindtap="dpOpen">
                 <text class="flabel">开始</text>
@@ -190,11 +199,6 @@
                 <text class="flabel">系统通知</text>
                 <text class="fvalue">{{notifyText}}</text>
             </view>
-            <view class="frow" wx:if="{{notifySupported}}" bindtap="handleNotifyTest">
-                <text class="flabel">发条测试</text>
-                <text class="fvalue">{{notifyBusy ? '发送中…' : '点一下，6 秒后到'}}</text>
-                <text class="fchev">›</text>
-            </view>
         </block>
         <view class="row-tip">{{reminderText}}。到点由系统通知提醒，App 没打开也会弹；当天已经记过就不再提。</view>
     </view>
@@ -222,6 +226,20 @@
     <view class="section-title">数据</view>
     <view class="sheet">
         <view class="row-tip top">现在有 {{dataCount}} 笔流水、{{reportCount}} 张报销单，都存在这台手机上。</view>
+        <view class="link-row" bindtap="handleExportExcel">
+            <view class="row-main">
+                <view class="row-title">导出明细表</view>
+                <view class="row-sub">CSV 表格，Excel 双击就能打开算账</view>
+            </view>
+            <text class="chev">›</text>
+        </view>
+        <view class="link-row" bindtap="handleExportSummary">
+            <view class="row-main">
+                <view class="row-title">导出科目汇总</view>
+                <view class="row-sub">按财务科目小计，交单据时一起给</view>
+            </view>
+            <text class="chev">›</text>
+        </view>
         <view class="link-row" bindtap="handleExport">
             <view class="row-main">
                 <view class="row-title">导出备份</view>

@@ -142,6 +142,8 @@
     var TAG_MAP = {
         image: 'img',
         block: null,
+        // 小程序里 scroll-view 是独立组件，网页用可滚动的 div 顶上
+        'scroll-view': 'div',
     };
 
     var BOOL_PROPS = { disabled: 1, checked: 1, readonly: 1 };

@@ -25,23 +25,42 @@
             <view class="reminder-act">记一笔</view>
         </view>
 
-        <!-- 当前状态 -->
+        <!-- 钱的总账：上面是当前范围合计，下面是今天 -->
         <view class="sheet status" wx:if="{{hasData}}">
-            <view class="status-top">
-                <view class="status-left">
-                    <view class="status-label">当前所在地</view>
-                    <view class="status-place" wx:if="{{place}}">{{place.place}}</view>
-                    <view class="status-place status-none" wx:else>未记录</view>
+            <view class="sum-top">
+                <view class="sum-label">{{filterActive ? filterText : '总计'}}</view>
+                <view class="sum-amt num">¥{{totals.totalText}}</view>
+                <view class="sum-upper">{{totals.upperText}}</view>
+            </view>
+            <view class="sum-split">
+                <view class="sum-today">
+                    <text class="sum-today-label">今天</text>
+                    <text class="sum-today-amt num">¥{{todaySum.totalText}}</text>
+                    <text class="sum-today-count">{{todaySum.count}} 笔</text>
                 </view>
-                <view class="status-right">
-                    <view class="status-label">本程累计</view>
-                    <view class="status-sum num">¥{{streak.totalText}}</view>
+                <view class="sum-meta">
+                    <view class="status-foot">
+                        <view class="seal {{streak.active ? 'seal-live' : 'seal-done'}}">{{streak.active ? '在途' : '已归'}}</view>
+                        <text class="status-meta" wx:if="{{place}}">{{place.place}}</text>
+                        <text class="status-meta" wx:else>未记录地点</text>
+                    </view>
                 </view>
             </view>
-            <view class="status-foot">
-                <view class="seal {{streak.active ? 'seal-live' : 'seal-done'}}">{{streak.active ? '在途' : '已归'}}</view>
-                <text class="status-meta" wx:if="{{streak.active}}">连续第 {{streak.days}} 天 · {{streak.legCount}} 笔</text>
-                <text class="status-meta" wx:else>{{streak.untilDate}} 记录 · {{streak.legCount}} 笔</text>
+            <view class="sum-foot">
+                <text class="sum-foot-text">共 {{totals.count}} 笔 · 票据 {{totals.photoCount}} 张</text>
+                <text class="sum-foot-text" wx:if="{{filterActive}}" bindtap="handleFilterReset">看全部 ›</text>
+            </view>
+        </view>
+
+        <!-- 筛选栏：左边选月份，右边筛选类型 -->
+        <view class="filter-bar" wx:if="{{hasData}}">
+            <view class="fb-month" bindtap="openMonthPanel">
+                <text class="fb-month-text">{{monthText}}</text>
+                <text class="fb-caret">▾</text>
+            </view>
+            <view class="fb-act {{typeActive ? 'fb-act-on' : ''}}" bindtap="openTypePanel">
+                <text>筛选</text>
+                <text class="fb-act-dot" wx:if="{{typeActive}}"></text>
             </view>
         </view>
 
@@ -77,8 +96,8 @@
 
         <!-- 明细 -->
         <block wx:if="{{hasData}}">
-            <view class="section-title">明细</view>
-            <view class="sheet list">
+            <view class="section-title">{{filterActive ? filterText : '明细'}}</view>
+            <view class="sheet list" wx:if="{{groups.length}}">
                 <block wx:for="{{groups}}" wx:key="date" wx:for-item="group">
                     <view class="day-head">
                         <text class="day-date">{{group.dayText}}</text>
@@ -101,21 +120,18 @@
                 </block>
             </view>
 
-            <!-- 合计 -->
-            <view class="sheet total">
-                <view class="total-line">
-                    <text class="total-key">合计</text>
-                    <text class="total-amt num">¥{{totals.totalText}}</text>
-                </view>
-                <view class="total-upper">{{totals.upperText}}</view>
-                <view class="total-meta">共 {{totals.count}} 笔 · 票据 {{totals.photoCount}} 张</view>
+            <!-- 筛空了 -->
+            <view class="sheet empty" wx:if="{{!groups.length}}">
+                <view class="empty-title">这个范围没有记录</view>
+                <view class="empty-text">换个月份或类型看看，也可以直接看全部。</view>
+                <view class="btn-ghost retry" bindtap="handleFilterReset">看全部</view>
             </view>
 
             <!-- 待报销 -->
             <view class="sheet link-row" bindtap="handleGoReports">
                 <view class="row-main">
                     <view class="row-title">待报销</view>
-                    <view class="row-sub">{{pending.count}} 笔还没打包</view>
+                    <view class="row-sub">{{filterActive ? filterText + ' · ' : ''}}{{pending.count}} 笔还没打包</view>
                 </view>
                 <text class="link-amt num">¥{{pending.totalText}}</text>
                 <text class="chev">›</text>
@@ -134,5 +150,52 @@
 
     <view class="bottom-bar">
         <view class="btn-primary bar-btn" bindtap="handleAdd">记一笔</view>
+    </view>
+
+    <!-- 月份弹层 -->
+    <view class="sheet-mask {{monthPanel.show ? 'sheet-mask-on' : ''}}" wx:if="{{monthPanel.show}}" bindtap="closeMonthPanel"></view>
+    <view class="sheet-panel {{monthPanel.show ? 'sheet-panel-on' : ''}}" wx:if="{{monthPanel.show}}">
+        <view class="sp-head">
+            <text class="sp-cancel" bindtap="closeMonthPanel">取消</text>
+            <text class="sp-title">选择月份</text>
+            <text class="sp-done" bindtap="pickAllMonths">全部账单</text>
+        </view>
+        <view class="sp-year">
+            <view class="sp-arrow" data-delta="-1" bindtap="shiftMonthYear">‹</view>
+            <view class="sp-year-text num">{{monthPanel.title}}</view>
+            <view class="sp-arrow" data-delta="1" bindtap="shiftMonthYear">›</view>
+        </view>
+        <view class="sp-grid">
+            <view class="sp-cell {{item.on ? 'sp-cell-on' : ''}} {{item.empty ? 'sp-cell-empty' : ''}}"
+                  wx:for="{{monthPanel.cells}}"
+                  wx:key="key"
+                  data-key="{{item.key}}"
+                  bindtap="pickMonth">
+                <text class="sp-cell-main">{{item.label}}</text>
+                <text class="sp-cell-sub" wx:if="{{item.count}}">{{item.count}} 笔</text>
+            </view>
+        </view>
+        <view class="sp-safe"></view>
+    </view>
+
+    <!-- 类型筛选弹层 -->
+    <view class="sheet-mask {{typePanel.show ? 'sheet-mask-on' : ''}}" wx:if="{{typePanel.show}}" bindtap="closeTypePanel"></view>
+    <view class="sheet-panel {{typePanel.show ? 'sheet-panel-on' : ''}}" wx:if="{{typePanel.show}}">
+        <view class="sp-head">
+            <text class="sp-cancel" bindtap="closeTypePanel">取消</text>
+            <text class="sp-title">按类型筛选</text>
+            <text class="sp-done" bindtap="resetFilterPanel">重置</text>
+        </view>
+        <view class="tp-grid">
+            <view class="tp-cell {{item.on ? 'tp-cell-on' : ''}}"
+                  wx:for="{{typePanel.cells}}"
+                  wx:key="key"
+                  data-key="{{item.key}}"
+                  bindtap="pickTypeDraft">{{item.label}}</view>
+        </view>
+        <view class="sp-foot">
+            <view class="btn-primary sp-btn" bindtap="applyTypePanel">确定</view>
+        </view>
+        <view class="sp-safe"></view>
     </view>
 </view>

@@ -27,6 +27,8 @@ const DEFAULT_SETTINGS = {
         startDate: '',
         endDate: '',
         skipDates: [],
+        // 法定节假日不补：人在家过节，不该有驻场补贴
+        skipHolidays: true,
     },
     // 记账提醒：提醒的是「把账记上」，不是催缴费
     reminder: {

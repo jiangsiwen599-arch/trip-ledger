@@ -446,6 +446,38 @@
 
     /* ---------------- 打开 / 关闭页面 ---------------- */
 
+    /* ---------------- 切页保留滚动位置 ---------------- */
+
+    // tab 页面在 Web 端是「销毁再重建」，滚动条自然会归零，
+    // 用户从明细切回首页看到回到顶部，会以为数据被刷新了。
+    // 这里按页面名记住上次的滚动位置，重建后补回去。
+    var scrollMemo = {};
+
+    function rememberScroll() {
+        var entry = currentEntry();
+        if (entry && entry.host) {
+            scrollMemo[entry.name] = entry.host.scrollTop;
+        }
+    }
+
+    function restoreScroll(entry) {
+        var top = scrollMemo[entry.name] || 0;
+        if (top <= 0 || !entry.host) {
+            return;
+        }
+        var apply = function () {
+            if (entry.host && entry.host.scrollTop !== top) {
+                entry.host.scrollTop = top;
+            }
+        };
+        // onShow 里的 setData 是异步渲染的，等两拍再补，避免被内容高度截断
+        apply();
+        if (typeof requestAnimationFrame === 'function') {
+            requestAnimationFrame(apply);
+        }
+        setTimeout(apply, 120);
+    }
+
     function mountEntry(name, query) {
         var inst = createInstance(name, query);
 
@@ -526,6 +558,15 @@
 
         switchTab: function (url) {
             var target = splitUrl(url);
+            var prev = currentEntry();
+            rememberScroll();
+            if (prev && prev.name === target.name) {
+                // 点的是自己，滚回顶部才算有反馈
+                scrollMemo[target.name] = 0;
+            }
+            if (prev && typeof prev.inst.onHide === 'function') {
+                prev.inst.onHide.call(prev.inst);
+            }
             while (MP.stack.length) {
                 unmountEntry(MP.stack.pop());
             }
@@ -533,6 +574,7 @@
             var entry = mountEntry(target.name, target.query);
             MP.stack.push(entry);
             syncChrome();
+            restoreScroll(entry);
         },
 
         reLaunch: function (url) {

@@ -4,6 +4,9 @@ const money = require('../../utils/money');
 const dateUtil = require('../../utils/date');
 const recurring = require('../../utils/recurring');
 const notify = require('../../utils/notify');
+const geo = require('../../utils/geo');
+const exporter = require('../../utils/exporter');
+const exportFile = require('../../utils/export-file');
 
 /** 系统通知权限状态 → 给人看的一句话 */
 function notifyTextOf(state) {
@@ -22,20 +25,22 @@ function notifyTextOf(state) {
     return '未知状态';
 }
 
-function notifyReasonText(reason) {
-    if (reason === 'unsupported') {
-        return '这个版本没有系统通知能力';
+/** 跳过节假日的提示尾巴 */
+function skippedText(list) {
+    const days = (list || []).length;
+    if (!days) {
+        return '';
     }
-    if (reason === 'denied') {
-        return '通知权限被拒绝，去 设置 → 通知 → 差旅流水 里打开';
-    }
-    if (reason === 'not-granted') {
-        return '还没拿到通知权限';
-    }
-    if (reason === 'schedule-failed') {
-        return '系统拒绝了排期，检查一下时间设置';
-    }
-    return '排期失败';
+    const names = {};
+    (list || []).forEach(function (item) {
+        names[item.name] = (names[item.name] || 0) + 1;
+    });
+    const detail = Object.keys(names)
+        .map(function (name) {
+            return name;
+        })
+        .join('、');
+    return '，跳过 ' + days + ' 天法定节假日（' + detail + '）';
 }
 
 function autoSummary(auto, perDayCents) {
@@ -85,10 +90,8 @@ const PAGE = {
         reminderText: '未开启',
 
         // 系统通知（iOS 本地通知）
-        notifySupported: false,
         notifyStatus: 'unknown',
         notifyText: '未知状态',
-        notifyBusy: false,
 
         // 驻场自动补贴
         autoOn: false,
@@ -96,6 +99,8 @@ const PAGE = {
         autoStart: '',
         autoEnd: '',
         autoText: '未开启',
+        autoSkipHolidays: true,
+        locating: false,
     },
 
     onShow() {
@@ -123,6 +128,7 @@ const PAGE = {
             reminderText: recurring.reminderSummary(reminder),
             autoOn: auto.on,
             autoPlace: auto.place,
+            autoSkipHolidays: auto.skipHolidays !== false,
             autoStart: auto.startDate,
             autoEnd: auto.endDate,
             autoText: autoSummary(auto, settings.subsidyPerDayCents),
@@ -135,13 +141,11 @@ const PAGE = {
         const self = this;
         if (!notify.supported()) {
             this.setData({
-                notifySupported: false,
                 notifyStatus: 'unsupported',
                 notifyText: notifyTextOf('unsupported'),
             });
             return;
         }
-        this.setData({ notifySupported: true });
         notify.permission().then(function (state) {
             self.setData({
                 notifyStatus: state,
@@ -167,26 +171,6 @@ const PAGE = {
                 patch.tipText = '系统通知被关掉了：去 设置 → 通知 → 差旅流水 打开';
             }
             self.setData(patch);
-        });
-    },
-
-    handleNotifyTest() {
-        const self = this;
-        if (this.data.notifyBusy) {
-            return;
-        }
-        this.setData({ notifyBusy: true });
-        notify.sendTest().then(function (res) {
-            self.setData({
-                notifyBusy: false,
-                notifyStatus: res.permission || self.data.notifyStatus,
-                notifyText: notifyTextOf(res.permission || self.data.notifyStatus),
-                tipText: res.ok ? '已发出，6 秒后到（锁屏也看得到）' : '发不出去：' + notifyReasonText(res.reason),
-            });
-            if (res.ok) {
-                // 刚拿到权限，顺手把正式提醒排上
-                self.applyNotify();
-            }
         });
     },
 
@@ -243,14 +227,54 @@ const PAGE = {
     handleAutoToggle() {
         const on = !this.data.autoOn;
         this.saveAuto({ on: on });
-        this.setData({ tipText: on ? '已开启：每天自动补一笔补贴' : '已关闭自动补贴' });
+        if (!on) {
+            this.setData({ tipText: '已关闭自动补贴' });
+            return;
+        }
+        // 开了却没填地点：直接定位一次填上，省得用户不知道该填什么
+        if (!this.data.autoPlace) {
+            this.setData({ tipText: '已开启：正在定位当前城市…' });
+            this.locatePlace(false);
+            return;
+        }
+        this.setData({ tipText: '已开启：每天自动补一笔补贴' });
+    },
+
+    /** 用定位结果当驻场地点。force=true 表示不用缓存，重新定位 */
+    locatePlace(force) {
+        const self = this;
+        this.setData({ locating: true });
+        geo.locate({ force: !!force }).then(function (res) {
+            self.setData({ locating: false });
+            if (!res.ok || !res.city) {
+                self.setData({ tipText: '定位没成功，手填一下驻场地点也行' });
+                return;
+            }
+            self.saveAuto({ place: res.city });
+            self.setData({
+                tipText: '定位到了 ' + res.city + (res.source === 'stale' ? '（上次的定位，可能已经换城市）' : ''),
+            });
+        });
+    },
+
+    handleAutoLocate() {
+        if (this.data.locating) {
+            return;
+        }
+        this.locatePlace(true);
+    },
+
+    handleSkipHolidays() {
+        const next = !this.data.autoSkipHolidays;
+        this.saveAuto({ skipHolidays: next });
+        this.setData({ tipText: next ? '法定节假日不自动补（元旦、春节、国庆这些）' : '法定节假日也照常补' });
     },
 
     handleAutoPlaceBlur(event) {
         const place = (event.detail.value || '').trim();
         this.saveAuto({ place: place });
         if (!place) {
-            this.setData({ tipText: '填一下驻场地点，自动补贴要用它做城市' });
+            this.setData({ tipText: '点「定位」或手填驻场地点，自动补贴要用它做城市' });
         }
     },
 
@@ -279,6 +303,7 @@ const PAGE = {
         this.setData({
             tipText: result.added
                 ? '补了 ' + result.added + ' 笔补贴' + (result.plan.capped ? '（只往前补 92 天）' : '')
+                    + skippedText(result.plan.skippedHolidays)
                 : '没有缺的，已经都记上了',
         });
         this.load();
@@ -319,6 +344,45 @@ const PAGE = {
 
     handleStats() {
         wx.navigateTo({ url: '/pages/stats/stats' });
+    },
+
+    /** 导出明细 CSV：财务拿去算账用 */
+    handleExportExcel() {
+        this.exportCsv('明细', '正在生成明细表…', function (legs) {
+            return exporter.buildCsv(legs);
+        });
+    },
+
+    /** 导出科目汇总 CSV */
+    handleExportSummary() {
+        this.exportCsv('科目汇总', '正在生成汇总表…', function (legs) {
+            return exporter.buildSummaryCsv(legs);
+        });
+    },
+
+    exportCsv(prefix, busyText, build) {
+        const self = this;
+        const legs = store.legStore.list().data;
+        if (!legs.length) {
+            this.setData({ tipText: '还没有流水，先记一笔再导出' });
+            return;
+        }
+        this.setData({ tipText: busyText });
+        let text = '';
+        try {
+            text = build(legs);
+        } catch (err) {
+            this.setData({ tipText: '生成失败：' + String((err && err.message) || err) });
+            return;
+        }
+        exportFile
+            .saveText(exporter.fileName(prefix), text)
+            .then(function (res) {
+                self.setData({ tipText: res.message || (res.ok ? '已导出' : '导出失败') });
+            })
+            .catch(function (err) {
+                self.setData({ tipText: '导出失败：' + String((err && err.message) || err) });
+            });
     },
 
     handleExport() {

@@ -1,5 +1,6 @@
 const dateUtil = require('./date');
 const money = require('./money');
+const holidays = require('./holidays');
 
 /** 循环单位。账单和记账提醒共用一套，避免两处写法不一致 */
 const CYCLES = [
@@ -272,16 +273,21 @@ function upfrontMonthShare(bill, monthKey) {
    驻场补贴自动补记
    ========================================================================== */
 
-/** 补记计划：哪些日期还缺补贴记录。纯函数，好测 */
-function autoSubsidyPlan(legs, settings, todayStr) {
+/**
+ * 补记计划：哪些日期还缺补贴记录。纯函数，好测。
+ *
+ * placeHint 是定位到的城市：自动补贴最怕「这笔钱记到哪了」说不清，
+ * 所以手填的驻场地点优先，没填就用手机当前定位的城市兜底。
+ */
+function autoSubsidyPlan(legs, settings, todayStr, placeHint) {
     const cfg = (settings && settings.autoSubsidy) || {};
     const perDay = Number(settings && settings.subsidyPerDayCents) || 0;
-    const empty = { valid: false, reason: '', items: [], days: 0, from: '', to: '', capped: false, place: '' };
+    const empty = { valid: false, reason: '', items: [], days: 0, from: '', to: '', capped: false, place: '', skippedHolidays: [] };
     if (!cfg.on) {
         empty.reason = 'off';
         return empty;
     }
-    const place = String(cfg.place || '').trim();
+    const place = String(cfg.place || placeHint || '').trim();
     if (!place) {
         empty.reason = 'no-place';
         return empty;
@@ -312,10 +318,17 @@ function autoSubsidyPlan(legs, settings, todayStr) {
 
     const days = dateUtil.eachDay(start, stop, MAX_BACKFILL_DAYS);
     const capped = dateUtil.dayCount(start, stop) > MAX_BACKFILL_DAYS;
+    // 法定节假日默认不补：人在家过节，这笔钱不该记
+    const skipHolidays = cfg.skipHolidays !== false;
     const stamp = Date.now();
     const items = [];
+    const skippedHolidays = [];
     days.forEach(function (day, index) {
         if (covered[day]) {
+            return;
+        }
+        if (skipHolidays && holidays.isHoliday(day)) {
+            skippedHolidays.push({ day: day, name: holidays.holidayName(day) });
             return;
         }
         items.push({
@@ -342,17 +355,27 @@ function autoSubsidyPlan(legs, settings, todayStr) {
         perDayCents: perDay,
         items: items,
         days: dateUtil.dayCount(start, stop),
+        skippedHolidays: skippedHolidays,
         from: start,
         to: stop,
         capped: capped,
     };
 }
 
+/** 定位到的城市，拿不到就空字符串（不联网，只读本地缓存） */
+function geoPlaceHint() {
+    try {
+        return require('./geo').cachedCity();
+    } catch (err) {
+        return '';
+    }
+}
+
 /** 把计划落库，返回这次补了几笔 */
 function syncAutoSubsidy(store, todayStr) {
     const settings = store.getSettings();
     const legs = store.legStore.list().data;
-    const plan = autoSubsidyPlan(legs, settings, todayStr);
+    const plan = autoSubsidyPlan(legs, settings, todayStr, geoPlaceHint());
     if (!plan.items.length) {
         return { added: 0, plan: plan, error: null };
     }

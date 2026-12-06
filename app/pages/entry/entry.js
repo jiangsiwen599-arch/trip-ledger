@@ -3,6 +3,7 @@ const picker = require('../../utils/picker');
 const money = require('../../utils/money');
 const dateUtil = require('../../utils/date');
 const ledger = require('../../utils/ledger');
+const geo = require('../../utils/geo');
 
 const CATEGORIES = store.CATEGORIES;
 const ROUTE_KEYS = ['taxi', 'train', 'flight'];
@@ -80,6 +81,26 @@ const PAGE = {
         const streak = ledger.tripStreak(legs);
         if (streak.active && streak.days > 0) {
             patch.days = String(streak.days);
+        }
+
+        // 没有可推断的地点时，让手机自己定位。
+        // 异步回来，用户已经动手填了就不覆盖。
+        if (!currentPlace) {
+            const self0 = this;
+            geo.locate().then(function (res) {
+                if (!res.ok || !res.city) {
+                    return;
+                }
+                const typed = (self0.data.city || '').trim();
+                if (typed && typed !== self0.data.currentPlace) {
+                    return;
+                }
+                self0.setData({
+                    city: res.city,
+                    currentPlace: res.city,
+                    cityPlaceholder: res.city,
+                });
+            });
         }
 
         // 从周期费用页点「记一笔」过来：名称、金额、账单 id 一起带过来

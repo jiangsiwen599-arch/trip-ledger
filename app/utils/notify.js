@@ -350,43 +350,12 @@ function sync(reminder, options) {
     });
 }
 
-/** 发一条 6 秒后的测试通知，用来确认权限和通道都通 */
-function sendTest() {
-    const p = bridge();
-    if (!p) {
-        return Promise.resolve({ ok: false, reason: 'unsupported' });
-    }
-    return request().then(function (state) {
-        if (state !== 'granted') {
-            return { ok: false, reason: state === 'denied' ? 'denied' : 'not-granted', permission: state };
-        }
-        return p
-            .schedule({
-                notifications: [
-                    {
-                        id: ID_BASE,
-                        title: TITLE,
-                        body: '测试通知：收到这条，说明系统通知是通的。',
-                        sound: 'default',
-                        schedule: { at: new Date(Date.now() + 6000) },
-                    },
-                ],
-            })
-            .then(function () {
-                return { ok: true };
-            })
-            .catch(function (err) {
-                return { ok: false, reason: 'schedule-failed', message: String(err && err.message ? err.message : err) };
-            });
-    });
-}
 
 module.exports = {
     supported,
     permission,
     request,
     sync,
-    sendTest,
     cancelMine,
     buildPlans,
     parseTime,
