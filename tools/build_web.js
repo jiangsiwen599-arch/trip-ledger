@@ -95,7 +95,7 @@ function collectModules(entryFiles) {
     return modules;
 }
 
-function buildPagesJs(entries, modules) {
+function buildPagesJs(entries, modules, appEntry) {
     const parts = [];
     parts.push('/* 由 tools/build_web.js 生成，请勿直接编辑 */');
     parts.push('(function () {');
@@ -116,6 +116,14 @@ function buildPagesJs(entries, modules) {
         parts.push(item.code);
         parts.push('  };');
     });
+
+    // App 入口单独暴露，由 boot.js 在「存储就绪之后」调用：
+    // onLaunch 要读设置，早了只会读到空档。
+    if (appEntry) {
+        parts.push('  window.MP.runApp = function () {');
+        parts.push('    req(' + JSON.stringify(appEntry.id) + ');');
+        parts.push('  };');
+    }
 
     // 每个入口执行前标记页面名，Page() 才知道自己在注册哪一页
     entries.forEach(function (item) {
@@ -385,13 +393,17 @@ function main() {
         templates[name] = ast;
     });
 
-    // 1. 页面逻辑
-    const modules = collectModules(
-        entries.map(function (item) {
-            return path.join(APP, item.id + '.js');
-        })
-    );
-    const pagesJs = buildPagesJs(entries, modules);
+    // 1. 页面逻辑（含 app.js：它的 onLaunch 负责系统通知续排）
+    const appFile = path.join(APP, 'app.js');
+    const appEntry = fs.existsSync(appFile) ? { id: toId(appFile) } : null;
+    const sourceFiles = entries.map(function (item) {
+        return path.join(APP, item.id + '.js');
+    });
+    if (appEntry) {
+        sourceFiles.push(appFile);
+    }
+    const modules = collectModules(sourceFiles);
+    const pagesJs = buildPagesJs(entries, modules, appEntry);
     fs.writeFileSync(path.join(OUT, 'pages.js'), pagesJs, 'utf8');
 
     // 2. 模板
@@ -448,7 +460,7 @@ function main() {
             console.log('  - ' + item);
         });
     }
-    console.log('\n构建完成 → web/build/');
+    console.log('\n构建完成 → web/gen/');
 }
 
 main();

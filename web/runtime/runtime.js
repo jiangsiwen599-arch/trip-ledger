@@ -248,6 +248,202 @@
         document.documentElement.style.setProperty('--app-h', window.innerHeight + 'px');
     };
 
+    /* ---------------- 键盘避让 ----------------
+       WKWebView 不会因为键盘缩小窗口，visualViewport 却会变小。
+       两者的差值就是键盘实际盖住的高度，把它写成 --kb-h，
+       #app 的高度跟着减，底部按钮条与正在输入的输入框就不会被埋掉。
+       如果原生层已经把 WebView 缩了，这个差值接近 0，等于什么都没做。 */
+
+    function keyboardHeight() {
+        var vv = window.visualViewport;
+        if (!vv) {
+            return 0;
+        }
+        var inner = window.innerHeight || 0;
+        var gap = Math.round(inner - vv.height);
+        if (gap < 80) {
+            return 0; // 地址栏收放、缩放抖动，不算键盘
+        }
+        var cap = Math.round(inner * 0.6); // 上限，避免异常值把页面压塌
+        return gap > cap ? cap : gap;
+    }
+
+    function syncKeyboard() {
+        var kb = keyboardHeight();
+        document.documentElement.style.setProperty('--kb-h', kb + 'px');
+        document.documentElement.classList.toggle('kb-open', kb > 0);
+        return kb;
+    }
+
+    function isEditable(node) {
+        if (!node || !node.tagName) {
+            return false;
+        }
+        var tag = node.tagName.toLowerCase();
+        return tag === 'input' || tag === 'textarea';
+    }
+
+    /** 把正在输入的控件滚进可见区（避开页内固定按钮条） */
+    function revealFocused() {
+        var el = document.activeElement;
+        if (!isEditable(el)) {
+            return;
+        }
+        var entry = currentEntry();
+        var host = entry && entry.host;
+        if (!host) {
+            return;
+        }
+
+        var hostRect = host.getBoundingClientRect();
+        var elRect = el.getBoundingClientRect();
+
+        var bar = host.querySelector('.actions, .bottom-bar, .composer');
+        var barH = bar ? bar.getBoundingClientRect().height : 0;
+
+        var topLimit = hostRect.top + 8;
+        var bottomLimit = hostRect.bottom - barH - 12;
+        var slack = 12;
+
+        if (elRect.bottom > bottomLimit) {
+            host.scrollTop += elRect.bottom - bottomLimit + slack;
+        } else if (elRect.top < topLimit) {
+            host.scrollTop -= topLimit - elRect.top + slack;
+        }
+    }
+
+    function setupKeyboard() {
+        if (window.visualViewport) {
+            window.visualViewport.addEventListener('resize', function () {
+                syncKeyboard();
+                if (isEditable(document.activeElement)) {
+                    setTimeout(revealFocused, 30);
+                }
+            });
+            window.visualViewport.addEventListener('scroll', function () {
+                syncKeyboard();
+            });
+        }
+
+        document.addEventListener('focusin', function (event) {
+            if (!isEditable(event.target)) {
+                return;
+            }
+            // 键盘动画约 250~350ms，等它落位再量，早了量不准
+            setTimeout(function () {
+                syncKeyboard();
+                revealFocused();
+            }, 320);
+            setTimeout(revealFocused, 620);
+        });
+
+        document.addEventListener('focusout', function () {
+            setTimeout(syncKeyboard, 120);
+        });
+
+        syncKeyboard();
+    }
+
+    /* ---------------- 边缘右滑返回 ----------------
+       iOS 的肌肉记忆：从屏幕左缘往右拖就退回上一页。
+       WKWebView 默认不开这个手势，只能自己实现。
+       只跟手拖动当前页容器，松手判断距离：够就滑出并返回，不够就弹回。 */
+
+    var EDGE = 28; // 起点必须落在左缘这么窄的带子里
+    var MIN_DX = 8; // 小于这个距离还不算手势，避免误伤点击
+
+    function setupSwipeBack() {
+        var drag = null;
+
+        function canSwipeBack() {
+            var entry = currentEntry();
+            return !!entry && MP.stack.length > 1 && !isTabPage(entry.name);
+        }
+
+        dom.stage.addEventListener(
+            'touchstart',
+            function (event) {
+                if (event.touches.length !== 1 || !canSwipeBack()) {
+                    return;
+                }
+                var touch = event.touches[0];
+                if (touch.clientX > EDGE) {
+                    return;
+                }
+                drag = {
+                    x: touch.clientX,
+                    y: touch.clientY,
+                    host: currentEntry().host,
+                    width: dom.stage.clientWidth || window.innerWidth,
+                    dx: 0,
+                    moving: false,
+                };
+            },
+            { passive: true }
+        );
+
+        dom.stage.addEventListener(
+            'touchmove',
+            function (event) {
+                if (!drag) {
+                    return;
+                }
+                var touch = event.touches[0];
+                var dx = touch.clientX - drag.x;
+                var dy = touch.clientY - drag.y;
+
+                if (!drag.moving) {
+                    // 纵向占优说明用户想滚列表，不抢
+                    if (Math.abs(dy) > Math.abs(dx)) {
+                        drag = null;
+                        return;
+                    }
+                    if (dx < MIN_DX) {
+                        if (dx < 0) {
+                            drag = null;
+                        }
+                        return;
+                    }
+                    drag.moving = true;
+                    drag.host.style.transition = 'none';
+                }
+
+                if (event.cancelable) {
+                    event.preventDefault();
+                }
+
+                drag.dx = Math.max(0, dx);
+                var shift = drag.dx > drag.width * 0.6 ? drag.width * 0.6 + (drag.dx - drag.width * 0.6) * 0.5 : drag.dx;
+                drag.host.style.transform = 'translateX(' + Math.min(shift, drag.width) + 'px)';
+            },
+            { passive: false }
+        );
+
+        function finish() {
+            if (!drag || !drag.moving) {
+                drag = null;
+                return;
+            }
+            var state = drag;
+            drag = null;
+
+            var commit = state.dx > Math.max(80, state.width * 0.28);
+            state.host.style.transition = 'transform 0.24s cubic-bezier(.3,.9,.4,1)';
+            state.host.style.transform = commit ? 'translateX(' + state.width + 'px)' : 'translateX(0px)';
+
+            setTimeout(function () {
+                state.host.style.transition = '';
+                state.host.style.transform = '';
+                if (commit) {
+                    MP.router.navigateBack();
+                }
+            }, 240);
+        }
+
+        dom.stage.addEventListener('touchend', finish, { passive: true });
+        dom.stage.addEventListener('touchcancel', finish, { passive: true });
+    }
+
     /* ---------------- 打开 / 关闭页面 ---------------- */
 
     function mountEntry(name, query) {
@@ -356,6 +552,8 @@
     MP.boot = function () {
         buildChrome();
         buildTabbar();
+        setupKeyboard();
+        setupSwipeBack();
 
         var start = splitUrl(MP.startUrl || 'index');
         var entry = mountEntry(start.name, start.query);

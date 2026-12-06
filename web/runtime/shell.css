@@ -14,6 +14,9 @@
     --tabbar-h: 49px;
     --safe-top: env(safe-area-inset-top, 0px);
     --safe-bottom: env(safe-area-inset-bottom, 0px);
+    /* 键盘高度：由 runtime 按 visualViewport 差值写入。
+       原生层若已经缩了 WebView，差值接近 0，不会重复压缩。 */
+    --kb-h: 0px;
 }
 
 *,
@@ -111,9 +114,11 @@ canvas {
     flex-direction: column;
     /* 不再依赖 JS 量出来的 --app-h：那是在 WebView 还没定稿时测的，
        在 iOS 壳里会偏小，底部露出一截原生底色。
-       100dvh 直接跟可视高度走，老引擎退回到 100vh。 */
-    height: 100vh;
-    height: 100dvh;
+       100dvh 直接跟可视高度走，老引擎退回到 100vh。
+       再减去键盘高度：WKWebView 不一定因键盘缩小窗口，靠这一层兜住，
+       否则底部按钮和正在输入的输入框会被键盘盖住。 */
+    height: calc(100vh - var(--kb-h, 0px));
+    height: calc(100dvh - var(--kb-h, 0px));
     width: 100%;
     max-width: 480px;
     margin: 0 auto;

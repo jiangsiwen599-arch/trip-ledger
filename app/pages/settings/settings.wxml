@@ -184,8 +184,19 @@
                     </view>
                 </view>
             </view>
+
+            <!-- 系统通知：排进 iOS 通知中心，到点由系统弹，App 没开也算数 -->
+            <view class="frow">
+                <text class="flabel">系统通知</text>
+                <text class="fvalue">{{notifyText}}</text>
+            </view>
+            <view class="frow" wx:if="{{notifySupported}}" bindtap="handleNotifyTest">
+                <text class="flabel">发条测试</text>
+                <text class="fvalue">{{notifyBusy ? '发送中…' : '点一下，6 秒后到'}}</text>
+                <text class="fchev">›</text>
+            </view>
         </block>
-        <view class="row-tip">{{reminderText}}。提醒的是「把今天的账记上」，不是催缴费；当天已经记过就不会再提。</view>
+        <view class="row-tip">{{reminderText}}。到点由系统通知提醒，App 没打开也会弹；当天已经记过就不再提。</view>
     </view>
 
     <!-- 统计 -->

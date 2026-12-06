@@ -11,12 +11,798 @@
     fn(m, m.exports, req);
     return m.exports;
   }
+  defs["app"] = function (module, exports, require) {
+try {
+    require("@tencent-ai/workbuddy-analytics").init({ applicationId: '__WORKBUDDY_APPLICATION_ID__' });
+} catch (_) {}
+
+App({
+    globalData: {
+        appName: '差旅流水单',
+    },
+
+    onLaunch() {
+        // 首次启动时生成一次默认补贴标准，避免记补贴时无档可选
+        const store = require("utils/store");
+        const settings = store.getSettings();
+
+        // 续排系统通知：有起止日期或间隔 > 1 天的配置只预排 60 天，
+        // 每次打开 App 顺手续上，避免长期不打开导致提醒断档。
+        // ask=true 只在「还没决定过」时才会真弹一次权限框，
+        // 已经授权或已拒绝都不会重复打扰。
+        const notify = require("utils/notify");
+        notify.sync(settings.reminder, { ask: true });
+    },
+});
+
+  };
+  defs["utils/notify"] = function (module, exports, require) {
+/**
+ * 系统通知（iOS 本地通知）
+ *
+ * 只负责「把记账提醒排进系统通知中心」，不依赖服务器：
+ * 用的是 UNUserNotificationCenter，由系统按时触发，App 没开也会响。
+ *
+ * 三种运行环境都要能安全加载：
+ *   - 小程序：没有 window，直接降级（返回 unsupported）
+ *   - 普通浏览器：没有 Capacitor，降级
+ *   - iOS 壳：走 Capacitor 插件 LocalNotifications
+ */
+
+const ID_BASE = 9000; // 9000 预留给测试通知，9001+ 给正式排期
+const ID_MAX = 9100;
+const MAX_SCHEDULES = 60; // iOS 单 App 上限 64 条，留出余量
+const HORIZON_DAYS = 60; // 有起止日期时，只预排未来 60 天，之后靠打开 App 续上
+
+const TITLE = '记账提醒';
+const BODY = '今天的账还没记，顺手补一笔吧。';
+
+/* ---------------- 日期工具（不依赖 date.js，方便单测） ---------------- */
+
+function dayStart(input) {
+    const d = input instanceof Date ? input : new Date();
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate());
+}
+
+function addDays(input, n) {
+    const d = dayStart(input);
+    d.setDate(d.getDate() + n);
+    return d;
+}
+
+function addMonths(input, n) {
+    const d = dayStart(input);
+    const year = d.getFullYear();
+    const month = d.getMonth() + n;
+    const day = d.getDate();
+    const target = new Date(year, month, 1);
+    const last = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate();
+    target.setDate(Math.min(day, last));
+    return target;
+}
+
+function parseDay(text) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(text || ''));
+    if (!m) {
+        return null;
+    }
+    const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+    return Number.isNaN(d.getTime()) ? null : d;
+}
+
+function parseTime(text) {
+    const m = /^(\d{1,2}):(\d{1,2})$/.exec(String(text || ''));
+    if (!m) {
+        return { hour: 20, minute: 0 };
+    }
+    let hour = Number(m[1]);
+    let minute = Number(m[2]);
+    if (!(hour >= 0 && hour <= 23)) {
+        hour = 20;
+    }
+    if (!(minute >= 0 && minute <= 59)) {
+        minute = 0;
+    }
+    return { hour: hour, minute: minute };
+}
+
+/* ---------------- 排期计算（纯函数，可自测） ---------------- */
+
+/**
+ * 从 base 起，下一个符合「每周几 / 每月几号 / 每天」的日历时刻。
+ * iOS 的重复触发器会在下一个匹配点触发，所以只要这个时刻不早于
+ * 用户设的开始日期，就可以放心用一条重复通知，不必预排。
+ */
+function nextCalendarMatch(cycle, anchor, time, base) {
+    const at = function (d) {
+        return new Date(d.getFullYear(), d.getMonth(), d.getDate(), time.hour, time.minute, 0, 0);
+    };
+    const start = dayStart(base);
+
+    if (cycle === 'day') {
+        const today = at(start);
+        if (today.getTime() > base.getTime()) {
+            return today;
+        }
+        return at(addDays(start, 1));
+    }
+
+    if (cycle === 'week') {
+        const target = anchor.getDay();
+        for (let i = 0; i < 8; i += 1) {
+            const cand = at(addDays(start, i));
+            if (cand.getDay() === target && cand.getTime() > base.getTime()) {
+                return cand;
+            }
+        }
+        return null;
+    }
+
+    const targetDay = anchor.getDate();
+    let month = new Date(start.getFullYear(), start.getMonth(), 1);
+    for (let i = 0; i < 14; i += 1) {
+        const year = month.getFullYear();
+        const mon = month.getMonth();
+        const last = new Date(year, mon + 1, 0).getDate();
+        if (targetDay <= last) {
+            const cand = new Date(year, mon, targetDay, time.hour, time.minute, 0, 0);
+            if (cand.getTime() > base.getTime()) {
+                return cand;
+            }
+        }
+        month = new Date(year, mon + 1, 1);
+    }
+    return null;
+}
+
+/**
+ * 把提醒配置翻译成系统通知的排期。
+ *
+ * 返回值：
+ *   mode = 'none'       未开启
+ *   mode = 'repeating'  一条重复触发，永久有效（每天 / 每周 / 每月）
+ *   mode = 'dated'      预排若干具体时间点（间隔 > 1 天、有结束日期、或开始日在未来）
+ *
+ * item 形态：
+ *   { on: {hour, minute, weekday?, day?} }   → repeats: true
+ *   { at: Date }                             → 一次性
+ */
+function buildPlans(reminder, now) {
+    const cfg = reminder || {};
+    const base = now instanceof Date ? now : new Date();
+
+    if (!cfg.on) {
+        return { mode: 'none', cycle: 'day', every: 1, items: [] };
+    }
+
+    const time = parseTime(cfg.time);
+    const cycle = cfg.cycle === 'week' || cfg.cycle === 'month' ? cfg.cycle : 'day';
+    const every = Math.max(1, Math.min(60, Number(cfg.every) || 1));
+    const startDay = parseDay(cfg.startDate);
+    const endDay = parseDay(cfg.endDate);
+
+    // 周几 / 几号 需要一个锚点：有开始日期就按它，否则按今天
+    const anchor = startDay || dayStart(base);
+
+    // 重复触发好用的情况：间隔 1、没有结束日期，
+    // 并且「下一个日历匹配点」不早于开始日期（否则会在开始日之前就响）。
+    let repeatingSafe = every === 1 && !endDay;
+    if (repeatingSafe && startDay) {
+        const next = nextCalendarMatch(cycle, anchor, time, base);
+        repeatingSafe = !!next && next.getTime() >= startDay.getTime();
+    }
+
+    if (repeatingSafe) {
+        const on = { hour: time.hour, minute: time.minute };
+        if (cycle === 'week') {
+            on.weekday = anchor.getDay() + 1; // iOS: 1=周日 … 7=周六
+        }
+        if (cycle === 'month') {
+            on.day = anchor.getDate();
+        }
+        return { mode: 'repeating', cycle: cycle, every: every, items: [{ on: on }] };
+    }
+
+    // 需要预排：从锚点往后走，只保留「晚于现在」且「不越过结束日期」的时间点
+    const horizon = addDays(base, HORIZON_DAYS);
+    const limit = endDay && endDay < horizon ? endDay : horizon;
+    const today = dayStart(base);
+
+    const items = [];
+    let cursor = anchor;
+    let guard = 0;
+
+    while (cursor <= limit && guard < 800) {
+        guard += 1;
+        if (cursor >= today) {
+            const at = new Date(cursor.getFullYear(), cursor.getMonth(), cursor.getDate(), time.hour, time.minute, 0, 0);
+            if (at.getTime() > base.getTime()) {
+                items.push({ at: at });
+            }
+        }
+        if (cycle === 'day') {
+            cursor = addDays(cursor, every);
+        } else if (cycle === 'week') {
+            cursor = addDays(cursor, 7 * every);
+        } else {
+            cursor = addMonths(cursor, every);
+        }
+        if (items.length >= MAX_SCHEDULES) {
+            break;
+        }
+    }
+
+    return { mode: 'dated', cycle: cycle, every: every, items: items.slice(0, MAX_SCHEDULES) };
+}
+
+/* ---------------- 插件桥 ---------------- */
+
+function isNative() {
+    if (typeof window === 'undefined') {
+        return false;
+    }
+    const cap = window.Capacitor;
+    if (!cap) {
+        return false;
+    }
+    if (typeof cap.isNativePlatform === 'function') {
+        return !!cap.isNativePlatform();
+    }
+    if (typeof cap.getPlatform === 'function') {
+        return cap.getPlatform() !== 'web';
+    }
+    return false;
+}
+
+function bridge() {
+    if (!isNative()) {
+        return null;
+    }
+    const cap = window.Capacitor;
+
+    // 官方推荐 registerPlugin；纯浏览器里它也会返回一个对象，
+    // 所以前面先用 isNative 拦住，避免网页版被误判为「支持」。
+    if (typeof cap.registerPlugin === 'function') {
+        const plugin = cap.registerPlugin('LocalNotifications');
+        if (plugin) {
+            return plugin;
+        }
+    }
+    if (cap.Plugins && cap.Plugins.LocalNotifications) {
+        return cap.Plugins.LocalNotifications;
+    }
+    return null;
+}
+
+function supported() {
+    return !!bridge();
+}
+
+function permission() {
+    const p = bridge();
+    if (!p) {
+        return Promise.resolve('unsupported');
+    }
+    return Promise.resolve()
+        .then(function () {
+            return p.checkPermissions();
+        })
+        .then(function (res) {
+            return (res && res.display) || 'prompt';
+        })
+        .catch(function () {
+            return 'error';
+        });
+}
+
+function request() {
+    const p = bridge();
+    if (!p) {
+        return Promise.resolve('unsupported');
+    }
+    return permission().then(function (state) {
+        if (state === 'granted') {
+            return 'granted';
+        }
+        return Promise.resolve()
+            .then(function () {
+                return p.requestPermissions();
+            })
+            .then(function (res) {
+                return (res && res.display) || 'denied';
+            })
+            .catch(function () {
+                return 'error';
+            });
+    });
+}
+
+function cancelMine() {
+    const p = bridge();
+    if (!p) {
+        return Promise.resolve();
+    }
+    return Promise.resolve()
+        .then(function () {
+            return p.getPending();
+        })
+        .then(function (res) {
+            const list = (res && res.notifications) || [];
+            const mine = list
+                .filter(function (n) {
+                    return n.id >= ID_BASE && n.id < ID_MAX;
+                })
+                .map(function (n) {
+                    return { id: n.id };
+                });
+            if (!mine.length) {
+                return null;
+            }
+            return p.cancel({ notifications: mine });
+        })
+        .catch(function () {
+            return null;
+        });
+}
+
+/**
+ * 让系统通知跟当前设置保持一致。设置页每次改动都调它。
+ * options.ask=false 时不弹权限框（用于 App 启动时静默续排）
+ */
+function sync(reminder, options) {
+    const p = bridge();
+    if (!p) {
+        return Promise.resolve({ ok: false, reason: 'unsupported' });
+    }
+    const opts = options || {};
+    const ask = opts.ask !== false;
+
+    return (ask ? request() : permission()).then(function (state) {
+        if (state !== 'granted') {
+            return cancelMine().then(function () {
+                return { ok: false, reason: state === 'denied' ? 'denied' : 'not-granted', permission: state };
+            });
+        }
+        return cancelMine()
+            .then(function () {
+                const plan = buildPlans(reminder, new Date());
+                if (!plan.items.length) {
+                    return { ok: true, count: 0, mode: plan.mode };
+                }
+                const notifications = plan.items.map(function (item, index) {
+                    const one = {
+                        id: ID_BASE + index + 1,
+                        title: TITLE,
+                        body: BODY,
+                        sound: 'default',
+                        schedule: item.at ? { at: item.at } : { on: item.on, repeats: true },
+                    };
+                    return one;
+                });
+                return p.schedule({ notifications: notifications }).then(function () {
+                    return { ok: true, count: notifications.length, mode: plan.mode, permission: 'granted' };
+                });
+            })
+            .catch(function (err) {
+                return { ok: false, reason: 'schedule-failed', message: String(err && err.message ? err.message : err) };
+            });
+    });
+}
+
+/** 发一条 6 秒后的测试通知，用来确认权限和通道都通 */
+function sendTest() {
+    const p = bridge();
+    if (!p) {
+        return Promise.resolve({ ok: false, reason: 'unsupported' });
+    }
+    return request().then(function (state) {
+        if (state !== 'granted') {
+            return { ok: false, reason: state === 'denied' ? 'denied' : 'not-granted', permission: state };
+        }
+        return p
+            .schedule({
+                notifications: [
+                    {
+                        id: ID_BASE,
+                        title: TITLE,
+                        body: '测试通知：收到这条，说明系统通知是通的。',
+                        sound: 'default',
+                        schedule: { at: new Date(Date.now() + 6000) },
+                    },
+                ],
+            })
+            .then(function () {
+                return { ok: true };
+            })
+            .catch(function (err) {
+                return { ok: false, reason: 'schedule-failed', message: String(err && err.message ? err.message : err) };
+            });
+    });
+}
+
+module.exports = {
+    supported,
+    permission,
+    request,
+    sync,
+    sendTest,
+    cancelMine,
+    buildPlans,
+    parseTime,
+    ID_BASE,
+    ID_MAX,
+    MAX_SCHEDULES,
+    HORIZON_DAYS,
+    TITLE,
+};
+
+  };
+  defs["utils/store"] = function (module, exports, require) {
+const LEGS_KEY = 'ledger.legs.v1';
+const REPORTS_KEY = 'ledger.reports.v1';
+const SETTINGS_KEY = 'ledger.settings.v1';
+const BILLS_KEY = 'ledger.bills.v1';
+
+// color 取 iOS 系统色（Color / System colors），只用来做圆点标识，不铺色块
+const CATEGORIES = [
+    { key: 'taxi', name: '打车', short: '车', tone: 'teal', color: '#30b0c7', hasRoute: true },
+    { key: 'train', name: '火车/高铁', short: '铁', tone: 'blue', color: '#007aff', hasRoute: true },
+    { key: 'flight', name: '飞机', short: '飞', tone: 'indigo', color: '#5856d6', hasRoute: true },
+    { key: 'hotel', name: '住宿', short: '住', tone: 'violet', color: '#af52de', hasRoute: false },
+    { key: 'housing', name: '住房', short: '房', tone: 'brown', color: '#a2845e', hasRoute: false },
+    { key: 'meal', name: '餐饮', short: '餐', tone: 'green', color: '#34c759', hasRoute: false },
+    { key: 'subsidy', name: '出差补贴', short: '补', tone: 'orange', color: '#ff9500', hasRoute: false },
+    { key: 'other', name: '其他', short: '他', tone: 'slate', color: '#8e8e93', hasRoute: false },
+];
+
+const DEFAULT_SETTINGS = {
+    ownerName: '',
+    department: '',
+    homeBase: '',
+    subsidyPerDayCents: 8000,
+    // 驻场补贴：每天到点自动补一笔，省得天天记
+    autoSubsidy: {
+        on: false,
+        place: '',
+        startDate: '',
+        endDate: '',
+        skipDates: [],
+    },
+    // 记账提醒：提醒的是「把账记上」，不是催缴费
+    reminder: {
+        on: true,
+        time: '20:00',
+        cycle: 'day',
+        every: 1,
+        startDate: '',
+        endDate: '',
+    },
+};
+
+const STATUS_MAP = {
+    draft: { text: '待提交', tone: 'wait' },
+    submitted: { text: '已提交', tone: 'live' },
+    settled: { text: '已到账', tone: 'done' },
+};
+
+function statusOf(key) {
+    return STATUS_MAP[key] || STATUS_MAP.draft;
+}
+
+function safeGet(key, fallback) {
+    try {
+        const value = wx.getStorageSync(key);
+        if (value === '' || value === null || typeof value === 'undefined') {
+            return fallback;
+        }
+        return value;
+    } catch (err) {
+        return fallback;
+    }
+}
+
+function safeSet(key, value) {
+    try {
+        wx.setStorageSync(key, value);
+        return null;
+    } catch (err) {
+        return 'CLIENT_EXCEPTION';
+    }
+}
+
+function genId(prefix) {
+    return prefix + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+}
+
+function createLocalStore(storageKey, idPrefix) {
+    function read() {
+        const raw = safeGet(storageKey, []);
+        return Array.isArray(raw) ? raw : [];
+    }
+
+    return {
+        list() {
+            try {
+                return { data: read(), error: null };
+            } catch (err) {
+                return { data: [], error: 'CLIENT_EXCEPTION' };
+            }
+        },
+        getById(id) {
+            if (!id) {
+                return { data: null, error: 'INVALID_ID' };
+            }
+            const found = read().filter(function (item) {
+                return item.id === id;
+            })[0];
+            return found ? { data: found, error: null } : { data: null, error: 'NOT_FOUND_OR_FORBIDDEN' };
+        },
+        create(payload) {
+            if (!payload || !payload.id) {
+                return { data: null, error: 'INVALID_PAYLOAD' };
+            }
+            const items = read();
+            items.push(payload);
+            const error = safeSet(storageKey, items);
+            return { data: payload, error: error };
+        },
+        /** 批量追加：自动补录一次写盘，不要循环 create 把存储读写放大几十倍 */
+        appendAll(list) {
+            if (!Array.isArray(list) || !list.length) {
+                return { data: [], error: null };
+            }
+            const items = read();
+            const known = {};
+            items.forEach(function (item) {
+                known[item.id] = true;
+            });
+            const fresh = list.filter(function (item) {
+                return item && item.id && !known[item.id];
+            });
+            if (!fresh.length) {
+                return { data: [], error: null };
+            }
+            const error = safeSet(storageKey, items.concat(fresh));
+            return { data: fresh, error: error };
+        },
+        update(id, payload) {
+            if (!id) {
+                return { data: null, error: 'INVALID_ID' };
+            }
+            const items = read();
+            let hit = -1;
+            for (let i = 0; i < items.length; i += 1) {
+                if (items[i].id === id) {
+                    hit = i;
+                    break;
+                }
+            }
+            if (hit < 0) {
+                return { data: null, error: 'NOT_FOUND_OR_FORBIDDEN' };
+            }
+            const merged = Object.assign({}, items[hit], payload, { id: id });
+            items[hit] = merged;
+            const error = safeSet(storageKey, items);
+            return { data: merged, error: error };
+        },
+        remove(id) {
+            if (!id) {
+                return { data: null, error: 'INVALID_ID' };
+            }
+            const items = read();
+            const next = items.filter(function (item) {
+                return item.id !== id;
+            });
+            if (next.length === items.length) {
+                return { data: null, error: 'NOT_FOUND_OR_FORBIDDEN' };
+            }
+            const error = safeSet(storageKey, next);
+            return { data: { id: id }, error: error };
+        },
+        replaceAll(items) {
+            const error = safeSet(storageKey, Array.isArray(items) ? items : []);
+            return { data: items, error: error };
+        },
+    };
+}
+
+const legStore = createLocalStore(LEGS_KEY, 'l_');
+const reportStore = createLocalStore(REPORTS_KEY, 'r_');
+const billStore = createLocalStore(BILLS_KEY, 'b_');
+
+/** 嵌套配置要逐层合并，否则新增的默认字段会被老数据整块盖掉 */
+function mergeNested(defaultValue, rawValue) {
+    const base = JSON.parse(JSON.stringify(defaultValue));
+    if (!rawValue || typeof rawValue !== 'object') {
+        return base;
+    }
+    Object.keys(rawValue).forEach(function (key) {
+        base[key] = rawValue[key];
+    });
+    if (defaultValue.skipDates && !Array.isArray(base.skipDates)) {
+        base.skipDates = [];
+    }
+    return base;
+}
+
+function getSettings() {
+    const raw = safeGet(SETTINGS_KEY, null);
+    if (!raw || typeof raw !== 'object') {
+        return JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
+    }
+    const merged = Object.assign({}, DEFAULT_SETTINGS, raw);
+    // 补贴只有一个标准：老版本按档位存数组，迁移时只留第一档的金额
+    // 注意要看 raw，不能看 merged —— merged 已经被默认值填过了
+    if (!(Number(raw.subsidyPerDayCents) > 0)) {
+        const legacy = Array.isArray(raw.subsidyStandards) && raw.subsidyStandards.length
+            ? Number(raw.subsidyStandards[0].amountCents)
+            : 0;
+        merged.subsidyPerDayCents = legacy > 0 ? legacy : DEFAULT_SETTINGS.subsidyPerDayCents;
+    }
+    delete merged.subsidyStandards;
+    merged.autoSubsidy = mergeNested(DEFAULT_SETTINGS.autoSubsidy, raw.autoSubsidy);
+    merged.reminder = mergeNested(DEFAULT_SETTINGS.reminder, raw.reminder);
+    return merged;
+}
+
+function saveSettings(patch) {
+    const next = Object.assign({}, getSettings(), patch || {});
+    if (patch && patch.autoSubsidy) {
+        next.autoSubsidy = Object.assign({}, getSettings().autoSubsidy, patch.autoSubsidy);
+    }
+    if (patch && patch.reminder) {
+        next.reminder = Object.assign({}, getSettings().reminder, patch.reminder);
+    }
+    const error = safeSet(SETTINGS_KEY, next);
+    return { data: next, error: error };
+}
+
+function categoryOf(key) {
+    for (let i = 0; i < CATEGORIES.length; i += 1) {
+        if (CATEGORIES[i].key === key) {
+            return CATEGORIES[i];
+        }
+    }
+    return CATEGORIES[CATEGORIES.length - 1];
+}
+
+/* ---------- 票据照片：一笔一个 key，避免单 key 1MB 上限被撑爆 ---------- */
+const PHOTO_PREFIX = 'ledger.photos.v1.';
+
+function photoKeyOf(legId) {
+    return PHOTO_PREFIX + legId;
+}
+
+function getPhotos(legId) {
+    const raw = safeGet(photoKeyOf(legId), []);
+    return Array.isArray(raw) ? raw : [];
+}
+
+function savePhotos(legId, list) {
+    if (!legId) {
+        return { error: 'INVALID_ID' };
+    }
+    try {
+        if (!list || !list.length) {
+            wx.removeStorageSync(photoKeyOf(legId));
+            return { error: null };
+        }
+        wx.setStorageSync(photoKeyOf(legId), list);
+        return { error: null };
+    } catch (err) {
+        return { error: 'CLIENT_EXCEPTION' };
+    }
+}
+
+function exportAll() {
+    return {
+        app: 'trip-ledger',
+        version: 2,
+        exportedAt: Date.now(),
+        legs: safeGet(LEGS_KEY, []),
+        reports: safeGet(REPORTS_KEY, []),
+        bills: safeGet(BILLS_KEY, []),
+        settings: getSettings(),
+    };
+}
+
+function importAll(payload) {
+    if (!payload || payload.app !== 'trip-ledger' || !Array.isArray(payload.legs)) {
+        return { data: null, error: 'INVALID_PAYLOAD' };
+    }
+    const legsError = safeSet(LEGS_KEY, payload.legs);
+    if (legsError) {
+        return { data: null, error: legsError };
+    }
+    if (Array.isArray(payload.reports)) {
+        safeSet(REPORTS_KEY, payload.reports);
+    }
+    if (Array.isArray(payload.bills)) {
+        safeSet(BILLS_KEY, payload.bills);
+    }
+    if (payload.settings && typeof payload.settings === 'object') {
+        safeSet(SETTINGS_KEY, payload.settings);
+    }
+    return { data: { legs: payload.legs.length }, error: null };
+}
+
+function clearAll() {
+    try {
+        wx.removeStorageSync(LEGS_KEY);
+        wx.removeStorageSync(REPORTS_KEY);
+        wx.removeStorageSync(BILLS_KEY);
+        const info = wx.getStorageInfoSync();
+        (info.keys || []).forEach(function (key) {
+            if (key.indexOf(PHOTO_PREFIX) === 0) {
+                wx.removeStorageSync(key);
+            }
+        });
+        return { data: true, error: null };
+    } catch (err) {
+        return { data: null, error: 'CLIENT_EXCEPTION' };
+    }
+}
+
+module.exports = {
+    CATEGORIES,
+    DEFAULT_SETTINGS,
+    STATUS_MAP,
+    statusOf,
+    legStore,
+    reportStore,
+    billStore,
+    getSettings,
+    saveSettings,
+    categoryOf,
+    genId,
+    getPhotos,
+    savePhotos,
+    exportAll,
+    importAll,
+    clearAll,
+};
+
+  };
   defs["pages/settings/settings"] = function (module, exports, require) {
 const store = require("utils/store");
 const picker = require("utils/picker");
 const money = require("utils/money");
 const dateUtil = require("utils/date");
 const recurring = require("utils/recurring");
+const notify = require("utils/notify");
+
+/** 系统通知权限状态 → 给人看的一句话 */
+function notifyTextOf(state) {
+    if (state === 'granted') {
+        return '已开启，到点由系统弹';
+    }
+    if (state === 'denied') {
+        return '被拒绝了，去系统设置里打开';
+    }
+    if (state === 'prompt') {
+        return '还没授权';
+    }
+    if (state === 'unsupported') {
+        return '当前版本不支持';
+    }
+    return '未知状态';
+}
+
+function notifyReasonText(reason) {
+    if (reason === 'unsupported') {
+        return '这个版本没有系统通知能力';
+    }
+    if (reason === 'denied') {
+        return '通知权限被拒绝，去 设置 → 通知 → 差旅流水 里打开';
+    }
+    if (reason === 'not-granted') {
+        return '还没拿到通知权限';
+    }
+    if (reason === 'schedule-failed') {
+        return '系统拒绝了排期，检查一下时间设置';
+    }
+    return '排期失败';
+}
 
 function autoSummary(auto, perDayCents) {
     if (!auto.on) {
@@ -64,6 +850,12 @@ const PAGE = {
         reminderEnd: '',
         reminderText: '未开启',
 
+        // 系统通知（iOS 本地通知）
+        notifySupported: false,
+        notifyStatus: 'unknown',
+        notifyText: '未知状态',
+        notifyBusy: false,
+
         // 驻场自动补贴
         autoOn: false,
         autoPlace: '',
@@ -101,11 +893,73 @@ const PAGE = {
             autoEnd: auto.endDate,
             autoText: autoSummary(auto, settings.subsidyPerDayCents),
         });
+        this.refreshNotify();
+    },
+
+    /** 读系统通知权限，把状态显示出来 */
+    refreshNotify() {
+        const self = this;
+        if (!notify.supported()) {
+            this.setData({
+                notifySupported: false,
+                notifyStatus: 'unsupported',
+                notifyText: notifyTextOf('unsupported'),
+            });
+            return;
+        }
+        this.setData({ notifySupported: true });
+        notify.permission().then(function (state) {
+            self.setData({
+                notifyStatus: state,
+                notifyText: notifyTextOf(state),
+            });
+        });
+    },
+
+    /** 把当前提醒设置同步进系统通知中心 */
+    applyNotify() {
+        const self = this;
+        if (!notify.supported()) {
+            return;
+        }
+        const reminder = store.getSettings().reminder;
+        notify.sync(reminder, { ask: !!reminder.on }).then(function (res) {
+            const state = res.permission || self.data.notifyStatus;
+            const patch = {
+                notifyStatus: state,
+                notifyText: notifyTextOf(state),
+            };
+            if (!res.ok && res.reason === 'denied') {
+                patch.tipText = '系统通知被关掉了：去 设置 → 通知 → 差旅流水 打开';
+            }
+            self.setData(patch);
+        });
+    },
+
+    handleNotifyTest() {
+        const self = this;
+        if (this.data.notifyBusy) {
+            return;
+        }
+        this.setData({ notifyBusy: true });
+        notify.sendTest().then(function (res) {
+            self.setData({
+                notifyBusy: false,
+                notifyStatus: res.permission || self.data.notifyStatus,
+                notifyText: notifyTextOf(res.permission || self.data.notifyStatus),
+                tipText: res.ok ? '已发出，6 秒后到（锁屏也看得到）' : '发不出去：' + notifyReasonText(res.reason),
+            });
+            if (res.ok) {
+                // 刚拿到权限，顺手把正式提醒排上
+                self.applyNotify();
+            }
+        });
     },
 
     saveReminder(patch) {
         store.saveSettings({ reminder: patch });
         this.load();
+        this.applyNotify();
     },
 
     saveAuto(patch) {
@@ -116,7 +970,7 @@ const PAGE = {
     handleReminderToggle() {
         const on = !this.data.reminderOn;
         this.saveReminder({ on: on });
-        this.setData({ tipText: on ? '已开启：到日子打开首页会提醒你记账' : '已关闭记账提醒' });
+        this.setData({ tipText: on ? '已开启记账提醒：到点由系统通知提醒你' : '已关闭记账提醒，系统通知也撤掉了' });
     },
 
     applyPicked(picked) {
@@ -1316,332 +2170,6 @@ module.exports = {
     emptyTimeState,
     emptyListState,
     datePickerMethods,
-};
-
-  };
-  defs["utils/store"] = function (module, exports, require) {
-const LEGS_KEY = 'ledger.legs.v1';
-const REPORTS_KEY = 'ledger.reports.v1';
-const SETTINGS_KEY = 'ledger.settings.v1';
-const BILLS_KEY = 'ledger.bills.v1';
-
-// color 取 iOS 系统色（Color / System colors），只用来做圆点标识，不铺色块
-const CATEGORIES = [
-    { key: 'taxi', name: '打车', short: '车', tone: 'teal', color: '#30b0c7', hasRoute: true },
-    { key: 'train', name: '火车/高铁', short: '铁', tone: 'blue', color: '#007aff', hasRoute: true },
-    { key: 'flight', name: '飞机', short: '飞', tone: 'indigo', color: '#5856d6', hasRoute: true },
-    { key: 'hotel', name: '住宿', short: '住', tone: 'violet', color: '#af52de', hasRoute: false },
-    { key: 'housing', name: '住房', short: '房', tone: 'brown', color: '#a2845e', hasRoute: false },
-    { key: 'meal', name: '餐饮', short: '餐', tone: 'green', color: '#34c759', hasRoute: false },
-    { key: 'subsidy', name: '出差补贴', short: '补', tone: 'orange', color: '#ff9500', hasRoute: false },
-    { key: 'other', name: '其他', short: '他', tone: 'slate', color: '#8e8e93', hasRoute: false },
-];
-
-const DEFAULT_SETTINGS = {
-    ownerName: '',
-    department: '',
-    homeBase: '',
-    subsidyPerDayCents: 8000,
-    // 驻场补贴：每天到点自动补一笔，省得天天记
-    autoSubsidy: {
-        on: false,
-        place: '',
-        startDate: '',
-        endDate: '',
-        skipDates: [],
-    },
-    // 记账提醒：提醒的是「把账记上」，不是催缴费
-    reminder: {
-        on: true,
-        time: '20:00',
-        cycle: 'day',
-        every: 1,
-        startDate: '',
-        endDate: '',
-    },
-};
-
-const STATUS_MAP = {
-    draft: { text: '待提交', tone: 'wait' },
-    submitted: { text: '已提交', tone: 'live' },
-    settled: { text: '已到账', tone: 'done' },
-};
-
-function statusOf(key) {
-    return STATUS_MAP[key] || STATUS_MAP.draft;
-}
-
-function safeGet(key, fallback) {
-    try {
-        const value = wx.getStorageSync(key);
-        if (value === '' || value === null || typeof value === 'undefined') {
-            return fallback;
-        }
-        return value;
-    } catch (err) {
-        return fallback;
-    }
-}
-
-function safeSet(key, value) {
-    try {
-        wx.setStorageSync(key, value);
-        return null;
-    } catch (err) {
-        return 'CLIENT_EXCEPTION';
-    }
-}
-
-function genId(prefix) {
-    return prefix + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-}
-
-function createLocalStore(storageKey, idPrefix) {
-    function read() {
-        const raw = safeGet(storageKey, []);
-        return Array.isArray(raw) ? raw : [];
-    }
-
-    return {
-        list() {
-            try {
-                return { data: read(), error: null };
-            } catch (err) {
-                return { data: [], error: 'CLIENT_EXCEPTION' };
-            }
-        },
-        getById(id) {
-            if (!id) {
-                return { data: null, error: 'INVALID_ID' };
-            }
-            const found = read().filter(function (item) {
-                return item.id === id;
-            })[0];
-            return found ? { data: found, error: null } : { data: null, error: 'NOT_FOUND_OR_FORBIDDEN' };
-        },
-        create(payload) {
-            if (!payload || !payload.id) {
-                return { data: null, error: 'INVALID_PAYLOAD' };
-            }
-            const items = read();
-            items.push(payload);
-            const error = safeSet(storageKey, items);
-            return { data: payload, error: error };
-        },
-        /** 批量追加：自动补录一次写盘，不要循环 create 把存储读写放大几十倍 */
-        appendAll(list) {
-            if (!Array.isArray(list) || !list.length) {
-                return { data: [], error: null };
-            }
-            const items = read();
-            const known = {};
-            items.forEach(function (item) {
-                known[item.id] = true;
-            });
-            const fresh = list.filter(function (item) {
-                return item && item.id && !known[item.id];
-            });
-            if (!fresh.length) {
-                return { data: [], error: null };
-            }
-            const error = safeSet(storageKey, items.concat(fresh));
-            return { data: fresh, error: error };
-        },
-        update(id, payload) {
-            if (!id) {
-                return { data: null, error: 'INVALID_ID' };
-            }
-            const items = read();
-            let hit = -1;
-            for (let i = 0; i < items.length; i += 1) {
-                if (items[i].id === id) {
-                    hit = i;
-                    break;
-                }
-            }
-            if (hit < 0) {
-                return { data: null, error: 'NOT_FOUND_OR_FORBIDDEN' };
-            }
-            const merged = Object.assign({}, items[hit], payload, { id: id });
-            items[hit] = merged;
-            const error = safeSet(storageKey, items);
-            return { data: merged, error: error };
-        },
-        remove(id) {
-            if (!id) {
-                return { data: null, error: 'INVALID_ID' };
-            }
-            const items = read();
-            const next = items.filter(function (item) {
-                return item.id !== id;
-            });
-            if (next.length === items.length) {
-                return { data: null, error: 'NOT_FOUND_OR_FORBIDDEN' };
-            }
-            const error = safeSet(storageKey, next);
-            return { data: { id: id }, error: error };
-        },
-        replaceAll(items) {
-            const error = safeSet(storageKey, Array.isArray(items) ? items : []);
-            return { data: items, error: error };
-        },
-    };
-}
-
-const legStore = createLocalStore(LEGS_KEY, 'l_');
-const reportStore = createLocalStore(REPORTS_KEY, 'r_');
-const billStore = createLocalStore(BILLS_KEY, 'b_');
-
-/** 嵌套配置要逐层合并，否则新增的默认字段会被老数据整块盖掉 */
-function mergeNested(defaultValue, rawValue) {
-    const base = JSON.parse(JSON.stringify(defaultValue));
-    if (!rawValue || typeof rawValue !== 'object') {
-        return base;
-    }
-    Object.keys(rawValue).forEach(function (key) {
-        base[key] = rawValue[key];
-    });
-    if (defaultValue.skipDates && !Array.isArray(base.skipDates)) {
-        base.skipDates = [];
-    }
-    return base;
-}
-
-function getSettings() {
-    const raw = safeGet(SETTINGS_KEY, null);
-    if (!raw || typeof raw !== 'object') {
-        return JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
-    }
-    const merged = Object.assign({}, DEFAULT_SETTINGS, raw);
-    // 补贴只有一个标准：老版本按档位存数组，迁移时只留第一档的金额
-    // 注意要看 raw，不能看 merged —— merged 已经被默认值填过了
-    if (!(Number(raw.subsidyPerDayCents) > 0)) {
-        const legacy = Array.isArray(raw.subsidyStandards) && raw.subsidyStandards.length
-            ? Number(raw.subsidyStandards[0].amountCents)
-            : 0;
-        merged.subsidyPerDayCents = legacy > 0 ? legacy : DEFAULT_SETTINGS.subsidyPerDayCents;
-    }
-    delete merged.subsidyStandards;
-    merged.autoSubsidy = mergeNested(DEFAULT_SETTINGS.autoSubsidy, raw.autoSubsidy);
-    merged.reminder = mergeNested(DEFAULT_SETTINGS.reminder, raw.reminder);
-    return merged;
-}
-
-function saveSettings(patch) {
-    const next = Object.assign({}, getSettings(), patch || {});
-    if (patch && patch.autoSubsidy) {
-        next.autoSubsidy = Object.assign({}, getSettings().autoSubsidy, patch.autoSubsidy);
-    }
-    if (patch && patch.reminder) {
-        next.reminder = Object.assign({}, getSettings().reminder, patch.reminder);
-    }
-    const error = safeSet(SETTINGS_KEY, next);
-    return { data: next, error: error };
-}
-
-function categoryOf(key) {
-    for (let i = 0; i < CATEGORIES.length; i += 1) {
-        if (CATEGORIES[i].key === key) {
-            return CATEGORIES[i];
-        }
-    }
-    return CATEGORIES[CATEGORIES.length - 1];
-}
-
-/* ---------- 票据照片：一笔一个 key，避免单 key 1MB 上限被撑爆 ---------- */
-const PHOTO_PREFIX = 'ledger.photos.v1.';
-
-function photoKeyOf(legId) {
-    return PHOTO_PREFIX + legId;
-}
-
-function getPhotos(legId) {
-    const raw = safeGet(photoKeyOf(legId), []);
-    return Array.isArray(raw) ? raw : [];
-}
-
-function savePhotos(legId, list) {
-    if (!legId) {
-        return { error: 'INVALID_ID' };
-    }
-    try {
-        if (!list || !list.length) {
-            wx.removeStorageSync(photoKeyOf(legId));
-            return { error: null };
-        }
-        wx.setStorageSync(photoKeyOf(legId), list);
-        return { error: null };
-    } catch (err) {
-        return { error: 'CLIENT_EXCEPTION' };
-    }
-}
-
-function exportAll() {
-    return {
-        app: 'trip-ledger',
-        version: 2,
-        exportedAt: Date.now(),
-        legs: safeGet(LEGS_KEY, []),
-        reports: safeGet(REPORTS_KEY, []),
-        bills: safeGet(BILLS_KEY, []),
-        settings: getSettings(),
-    };
-}
-
-function importAll(payload) {
-    if (!payload || payload.app !== 'trip-ledger' || !Array.isArray(payload.legs)) {
-        return { data: null, error: 'INVALID_PAYLOAD' };
-    }
-    const legsError = safeSet(LEGS_KEY, payload.legs);
-    if (legsError) {
-        return { data: null, error: legsError };
-    }
-    if (Array.isArray(payload.reports)) {
-        safeSet(REPORTS_KEY, payload.reports);
-    }
-    if (Array.isArray(payload.bills)) {
-        safeSet(BILLS_KEY, payload.bills);
-    }
-    if (payload.settings && typeof payload.settings === 'object') {
-        safeSet(SETTINGS_KEY, payload.settings);
-    }
-    return { data: { legs: payload.legs.length }, error: null };
-}
-
-function clearAll() {
-    try {
-        wx.removeStorageSync(LEGS_KEY);
-        wx.removeStorageSync(REPORTS_KEY);
-        wx.removeStorageSync(BILLS_KEY);
-        const info = wx.getStorageInfoSync();
-        (info.keys || []).forEach(function (key) {
-            if (key.indexOf(PHOTO_PREFIX) === 0) {
-                wx.removeStorageSync(key);
-            }
-        });
-        return { data: true, error: null };
-    } catch (err) {
-        return { data: null, error: 'CLIENT_EXCEPTION' };
-    }
-}
-
-module.exports = {
-    CATEGORIES,
-    DEFAULT_SETTINGS,
-    STATUS_MAP,
-    statusOf,
-    legStore,
-    reportStore,
-    billStore,
-    getSettings,
-    saveSettings,
-    categoryOf,
-    genId,
-    getPhotos,
-    savePhotos,
-    exportAll,
-    importAll,
-    clearAll,
 };
 
   };
@@ -4238,6 +4766,9 @@ Page({
     },
 });
 
+  };
+  window.MP.runApp = function () {
+    req("app");
   };
   window.MP.registrationName = "index";
   req("pages/index/index");

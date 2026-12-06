@@ -3,6 +3,40 @@ const picker = require('../../utils/picker');
 const money = require('../../utils/money');
 const dateUtil = require('../../utils/date');
 const recurring = require('../../utils/recurring');
+const notify = require('../../utils/notify');
+
+/** 系统通知权限状态 → 给人看的一句话 */
+function notifyTextOf(state) {
+    if (state === 'granted') {
+        return '已开启，到点由系统弹';
+    }
+    if (state === 'denied') {
+        return '被拒绝了，去系统设置里打开';
+    }
+    if (state === 'prompt') {
+        return '还没授权';
+    }
+    if (state === 'unsupported') {
+        return '当前版本不支持';
+    }
+    return '未知状态';
+}
+
+function notifyReasonText(reason) {
+    if (reason === 'unsupported') {
+        return '这个版本没有系统通知能力';
+    }
+    if (reason === 'denied') {
+        return '通知权限被拒绝，去 设置 → 通知 → 差旅流水 里打开';
+    }
+    if (reason === 'not-granted') {
+        return '还没拿到通知权限';
+    }
+    if (reason === 'schedule-failed') {
+        return '系统拒绝了排期，检查一下时间设置';
+    }
+    return '排期失败';
+}
 
 function autoSummary(auto, perDayCents) {
     if (!auto.on) {
@@ -50,6 +84,12 @@ const PAGE = {
         reminderEnd: '',
         reminderText: '未开启',
 
+        // 系统通知（iOS 本地通知）
+        notifySupported: false,
+        notifyStatus: 'unknown',
+        notifyText: '未知状态',
+        notifyBusy: false,
+
         // 驻场自动补贴
         autoOn: false,
         autoPlace: '',
@@ -87,11 +127,73 @@ const PAGE = {
             autoEnd: auto.endDate,
             autoText: autoSummary(auto, settings.subsidyPerDayCents),
         });
+        this.refreshNotify();
+    },
+
+    /** 读系统通知权限，把状态显示出来 */
+    refreshNotify() {
+        const self = this;
+        if (!notify.supported()) {
+            this.setData({
+                notifySupported: false,
+                notifyStatus: 'unsupported',
+                notifyText: notifyTextOf('unsupported'),
+            });
+            return;
+        }
+        this.setData({ notifySupported: true });
+        notify.permission().then(function (state) {
+            self.setData({
+                notifyStatus: state,
+                notifyText: notifyTextOf(state),
+            });
+        });
+    },
+
+    /** 把当前提醒设置同步进系统通知中心 */
+    applyNotify() {
+        const self = this;
+        if (!notify.supported()) {
+            return;
+        }
+        const reminder = store.getSettings().reminder;
+        notify.sync(reminder, { ask: !!reminder.on }).then(function (res) {
+            const state = res.permission || self.data.notifyStatus;
+            const patch = {
+                notifyStatus: state,
+                notifyText: notifyTextOf(state),
+            };
+            if (!res.ok && res.reason === 'denied') {
+                patch.tipText = '系统通知被关掉了：去 设置 → 通知 → 差旅流水 打开';
+            }
+            self.setData(patch);
+        });
+    },
+
+    handleNotifyTest() {
+        const self = this;
+        if (this.data.notifyBusy) {
+            return;
+        }
+        this.setData({ notifyBusy: true });
+        notify.sendTest().then(function (res) {
+            self.setData({
+                notifyBusy: false,
+                notifyStatus: res.permission || self.data.notifyStatus,
+                notifyText: notifyTextOf(res.permission || self.data.notifyStatus),
+                tipText: res.ok ? '已发出，6 秒后到（锁屏也看得到）' : '发不出去：' + notifyReasonText(res.reason),
+            });
+            if (res.ok) {
+                // 刚拿到权限，顺手把正式提醒排上
+                self.applyNotify();
+            }
+        });
     },
 
     saveReminder(patch) {
         store.saveSettings({ reminder: patch });
         this.load();
+        this.applyNotify();
     },
 
     saveAuto(patch) {
@@ -102,7 +204,7 @@ const PAGE = {
     handleReminderToggle() {
         const on = !this.data.reminderOn;
         this.saveReminder({ on: on });
-        this.setData({ tipText: on ? '已开启：到日子打开首页会提醒你记账' : '已关闭记账提醒' });
+        this.setData({ tipText: on ? '已开启记账提醒：到点由系统通知提醒你' : '已关闭记账提醒，系统通知也撤掉了' });
     },
 
     applyPicked(picked) {

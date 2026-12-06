@@ -33,6 +33,13 @@
         try {
             MP.registerTitles(window.__TITLES || {});
             MP.startUrl = window.__START_PAGE || 'index';
+
+            // App 的 onLaunch 要等存储就绪再跑：
+            // 它里面会读设置（补贴标准、提醒配置），早了只会读到空档。
+            if (typeof MP.runApp === 'function') {
+                MP.runApp();
+            }
+
             MP.boot();
         } catch (err) {
             console.error(err);
