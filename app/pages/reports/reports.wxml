@@ -1,0 +1,107 @@
+<view class="page">
+    <view class="page-head">
+        <view class="page-head-sub" wx:if="{{pending.count > 0}}">{{pending.count}} 笔待打包 · 已记 {{pendingDays}} 天</view>
+        <view class="page-head-sub" wx:else>流水都打包完了</view>
+    </view>
+
+    <!-- 待报销 -->
+    <view class="sheet pending">
+        <view class="pending-label">待报销</view>
+        <view class="pending-amt num">¥{{pending.totalText}}</view>
+        <view class="pending-btn btn-primary" bindtap="handleOpenComposer">选时间段，打包成报销单</view>
+    </view>
+
+    <!-- 报销单 -->
+    <block wx:if="{{reports.length > 0}}">
+        <view class="section-title">报销单 · {{reports.length}} 张</view>
+        <view class="sheet list">
+            <view class="rep-row" wx:for="{{reports}}" wx:key="id" data-id="{{item.id}}" bindtap="handleOpenReport">
+                <view class="rep-main">
+                    <view class="rep-title">{{item.title}}</view>
+                    <view class="rep-meta num">{{item.rangeText}} · {{item.countText}} · {{item.createdText}}</view>
+                </view>
+                <view class="rep-side">
+                    <text class="rep-amt num">¥{{item.totalText}}</text>
+                    <view class="seal seal-{{item.statusTone}}">{{item.statusText}}</view>
+                </view>
+                <text class="chev">›</text>
+            </view>
+        </view>
+    </block>
+
+    <view class="sheet empty" wx:else>
+        <view class="empty-title">还没有报销单</view>
+        <view class="empty-text">点上面的按钮框选日期，把这段流水打成一张带明细和合计的单子。</view>
+    </view>
+</view>
+
+<!-- 打包弹层：底部 sheet -->
+<view class="mask" wx:if="{{showComposer}}" bindtap="handleCloseComposer"></view>
+<view class="composer" wx:if="{{showComposer}}">
+    <view class="cp-head">
+        <text class="cp-cancel" bindtap="handleCloseComposer">取消</text>
+        <text class="cp-title">打包报销</text>
+        <text class="cp-ok {{preview.ready ? '' : 'cp-ok-off'}}" bindtap="handleCreate">生成</text>
+    </view>
+
+    <view class="cp-body">
+        <view class="cp-range">
+            <view class="cp-date" data-field="from" data-value="{{from}}" bindtap="dpOpen">
+                <text class="cp-dl">从</text>
+                <text class="num cp-dv">{{fromDisplay}}</text>
+            </view>
+            <text class="cp-dash">—</text>
+            <view class="cp-date" data-field="to" data-value="{{to}}" bindtap="dpOpen">
+                <text class="cp-dl">到</text>
+                <text class="num cp-dv">{{toDisplay}}</text>
+            </view>
+
+        </view>
+
+        <view class="pk-inline" wx:if="{{dp.show}}">
+            <view class="pk-head">
+                <view class="pk-side" bindtap="dpClose">取消</view>
+                <view class="pk-month">
+                    <view class="pk-arrow" data-delta="-1" bindtap="dpShift">‹</view>
+                    <view class="pk-month-label">{{dp.monthLabel}}</view>
+                    <view class="pk-arrow" data-delta="1" bindtap="dpShift">›</view>
+                </view>
+                <view class="pk-side pk-side-right" bindtap="dpPickToday">今天</view>
+            </view>
+            <view class="pk-week">
+                <view class="pk-week-cell">一</view>
+                <view class="pk-week-cell">二</view>
+                <view class="pk-week-cell">三</view>
+                <view class="pk-week-cell">四</view>
+                <view class="pk-week-cell">五</view>
+                <view class="pk-week-cell">六</view>
+                <view class="pk-week-cell">日</view>
+            </view>
+            <view class="pk-grid">
+                <view class="pk-cell {{item.inMonth ? '' : 'pk-cell-out'}} {{item.isOn ? 'pk-cell-on' : ''}} {{item.isToday ? 'pk-cell-today' : ''}}"
+                      wx:for="{{dp.cells}}"
+                      wx:key="date"
+                      data-date="{{item.date}}"
+                      bindtap="dpPick">
+                    <view class="pk-day num">{{item.day}}</view>
+                </view>
+            </view>
+        </view>
+
+        <view class="cp-preview">
+            <view class="cp-row">
+                <text class="cp-key">命中流水</text>
+                <text class="num cp-val">{{preview.count}} 笔</text>
+            </view>
+            <view class="cp-row">
+                <text class="cp-key">合计</text>
+                <text class="num cp-sum">¥{{preview.totalText}}</text>
+            </view>
+            <view class="cp-upper">{{preview.upperText}}</view>
+            <view class="cp-cross" wx:if="{{preview.crossText}}">{{preview.crossText}}</view>
+        </view>
+
+        <view class="cp-tip">同一笔流水只会打进一张单子，不会重复报。</view>
+    </view>
+
+</view>

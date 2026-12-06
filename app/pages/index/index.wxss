@@ -1,0 +1,377 @@
+/* 流水首页：大标题 + 状态卡 + 按天分组列表 */
+
+.page {
+    min-height: 100vh;
+}
+
+.retry {
+    margin-top: 28rpx;
+    width: 240rpx;
+}
+
+/* ============ 状态卡 ============ */
+.status {
+    padding: 30rpx var(--gap) 22rpx;
+}
+
+.status-top {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+}
+
+.status-label {
+    color: var(--label-2);
+    font-size: var(--fs-footnote);
+}
+
+.status-left {
+    min-width: 0;
+    flex: 1;
+}
+
+.status-place {
+    overflow: hidden;
+    margin-top: 4rpx;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--label);
+    font-size: var(--fs-title1);
+    font-weight: 700;
+    letter-spacing: -0.4rpx;
+    line-height: 1.2;
+}
+
+.status-none {
+    color: var(--label-3);
+    font-weight: 400;
+}
+
+.status-right {
+    margin-left: 24rpx;
+    flex-shrink: 0;
+    text-align: right;
+}
+
+.status-sum {
+    margin-top: 4rpx;
+    color: var(--label);
+    font-size: var(--fs-title2);
+    font-weight: 600;
+    letter-spacing: -0.2rpx;
+}
+
+.status-foot {
+    display: flex;
+    margin-top: 22rpx;
+    padding-top: 18rpx;
+    align-items: center;
+    border-top: 1rpx solid var(--sep);
+}
+
+.status-meta {
+    margin-left: 14rpx;
+    color: var(--label-2);
+    font-size: var(--fs-footnote);
+}
+
+/* ============ 空态 ============ */
+.empty {
+    padding: 44rpx var(--gap) 28rpx;
+}
+
+.empty-title {
+    color: var(--label);
+    font-size: var(--fs-title3);
+    font-weight: 600;
+}
+
+.empty-text {
+    margin-top: 10rpx;
+    color: var(--label-2);
+    font-size: var(--fs-subhead);
+    line-height: 1.45;
+}
+
+.empty-cats {
+    display: flex;
+    margin-top: 28rpx;
+    border-top: 1rpx solid var(--sep);
+    padding-top: 24rpx;
+}
+
+.empty-cat {
+    display: flex;
+    width: 25%;
+    align-items: center;
+    flex-direction: column;
+}
+
+.cat-dot {
+    width: 18rpx;
+    height: 18rpx;
+    border-radius: 50%;
+}
+
+.cat-name {
+    margin-top: 10rpx;
+    color: var(--label-2);
+    font-size: var(--fs-caption1);
+}
+
+/* ============ 明细列表 ============ */
+.list {
+    padding-bottom: 4rpx;
+}
+
+.day-head {
+    display: flex;
+    padding: 20rpx var(--gap) 10rpx;
+    align-items: baseline;
+    background: #fafafc;
+}
+
+.day-date {
+    color: var(--label);
+    font-size: var(--fs-subhead);
+    font-weight: 600;
+}
+
+.day-week {
+    margin-left: 10rpx;
+    color: var(--label-2);
+    font-size: var(--fs-footnote);
+}
+
+.day-hotel {
+    margin-left: 12rpx;
+    padding: 2rpx 10rpx;
+    border-radius: 999rpx;
+    background: rgba(175, 82, 222, 0.12);
+    color: #8944ab;
+    font-size: var(--fs-caption2);
+}
+
+.day-sum {
+    margin-left: auto;
+    color: var(--label-2);
+    font-size: var(--fs-subhead);
+}
+
+.row {
+    display: flex;
+    min-height: 88rpx;
+    padding: 20rpx var(--gap);
+    align-items: center;
+}
+
+.row:active {
+    background: var(--bg-fill);
+}
+
+.row + .row {
+    border-top: 1rpx solid var(--sep);
+}
+
+.row-dot {
+    width: 16rpx;
+    height: 16rpx;
+    margin-right: 18rpx;
+    flex-shrink: 0;
+    border-radius: 50%;
+}
+
+.row-main {
+    min-width: 0;
+    flex: 1;
+}
+
+.row-title {
+    overflow: hidden;
+    color: var(--label);
+    font-size: var(--fs-body);
+    line-height: 1.3;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.row-sub {
+    overflow: hidden;
+    margin-top: 2rpx;
+    color: var(--label-2);
+    font-size: var(--fs-footnote);
+    line-height: 1.3;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.row-side {
+    margin-left: 16rpx;
+    flex-shrink: 0;
+    text-align: right;
+}
+
+.row-amt {
+    color: var(--label);
+    font-size: var(--fs-body);
+    font-weight: 500;
+}
+
+.row-tag {
+    display: block;
+    margin-top: 2rpx;
+    color: var(--label-3);
+    font-size: var(--fs-caption2);
+}
+
+.chev {
+    margin-left: 8rpx;
+    color: var(--label-3);
+    font-size: 32rpx;
+    line-height: 1;
+}
+
+/* ============ 合计 ============ */
+.total {
+    padding: 24rpx var(--gap) 22rpx;
+}
+
+.total-line {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+}
+
+.total-key {
+    color: var(--label-2);
+    font-size: var(--fs-subhead);
+}
+
+.total-amt {
+    color: var(--label);
+    font-size: var(--fs-title2);
+    font-weight: 600;
+    letter-spacing: -0.2rpx;
+}
+
+.total-upper {
+    margin-top: 8rpx;
+    color: var(--label-2);
+    font-size: var(--fs-footnote);
+    text-align: right;
+}
+
+.total-meta {
+    margin-top: 12rpx;
+    padding-top: 14rpx;
+    border-top: 1rpx solid var(--sep);
+    color: var(--label-2);
+    font-size: var(--fs-footnote);
+}
+
+/* ============ 待报销 ============ */
+.link-row {
+    display: flex;
+    padding: 20rpx var(--gap);
+    align-items: center;
+}
+
+.link-row:active {
+    background: var(--bg-fill);
+}
+
+.link-amt {
+    margin-left: 16rpx;
+    color: var(--label);
+    font-size: var(--fs-body);
+    font-weight: 500;
+}
+
+/* ============ 底部按钮条 ============ */
+.bottom-bar {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    padding: 16rpx var(--gap) calc(16rpx + env(safe-area-inset-bottom));
+    border-top: 1rpx solid var(--sep);
+    background: rgba(255, 255, 255, 0.94);
+}
+
+.bar-btn {
+    width: 100%;
+}
+
+/* ============ 记账提醒条 ============ */
+.reminder {
+    display: flex;
+    margin: 0 var(--gap) 32rpx;
+    padding: 26rpx 28rpx;
+    align-items: center;
+    border-radius: var(--radius);
+    background: rgba(0, 122, 255, 0.1);
+}
+
+.reminder:active {
+    background: rgba(0, 122, 255, 0.16);
+}
+
+.reminder-main {
+    min-width: 0;
+    flex: 1;
+}
+
+.reminder-title {
+    color: #0051d5;
+    font-size: var(--fs-body);
+    font-weight: 600;
+    line-height: 1.3;
+}
+
+.reminder-sub {
+    margin-top: 6rpx;
+    color: rgba(0, 81, 213, 0.76);
+    font-size: var(--fs-caption1);
+    line-height: 1.45;
+}
+
+.reminder-bill {
+    margin-top: 8rpx;
+    color: rgba(0, 81, 213, 0.76);
+    font-size: var(--fs-caption2);
+    line-height: 1.45;
+}
+
+.reminder-act {
+    margin-left: 20rpx;
+    padding: 12rpx 28rpx;
+    flex-shrink: 0;
+    border-radius: 999rpx;
+    background: var(--blue);
+    color: #ffffff;
+    font-size: var(--fs-footnote);
+    font-weight: 600;
+}
+
+/* ============ 自动补贴在跑 ============ */
+.auto-line {
+    display: flex;
+    margin: -12rpx var(--gap) 32rpx;
+    padding: 0 4rpx;
+    align-items: center;
+}
+
+.auto-dot {
+    width: 12rpx;
+    height: 12rpx;
+    margin-right: 10rpx;
+    flex-shrink: 0;
+    border-radius: 50%;
+    background: var(--orange);
+}
+
+.auto-text {
+    color: var(--label-2);
+    font-size: var(--fs-caption1);
+    line-height: 1.5;
+}

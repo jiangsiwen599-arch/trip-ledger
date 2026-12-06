@@ -1,0 +1,127 @@
+<view class="page">
+    <view class="page-head">
+        <view class="page-head-sub">房租一次付清、摊到每天；水电物业按周期提醒你记账</view>
+    </view>
+
+    <!-- 本月住房成本 -->
+    <view class="sheet sum-card" wx:if="{{!emptyAll}}">
+        <view class="sum-left">
+            <view class="sum-label">本月住房成本</view>
+            <view class="sum-text">租期按天数摊进来的部分</view>
+        </view>
+        <view class="sum-amt num">¥{{monthlyText}}</view>
+    </view>
+
+    <view class="tip-line" wx:if="{{tipText}}">{{tipText}}</view>
+
+    <block wx:for="{{groups}}" wx:key="key" wx:for-item="group">
+        <view class="section-title">{{group.title}}<text class="section-note" wx:if="{{group.rows.length}}">{{group.tip}}</text></view>
+        <view class="sheet">
+            <block wx:for="{{group.rows}}" wx:key="id" wx:for-item="row">
+                <view class="bill" data-id="{{row.id}}" bindtap="handleOpen">
+                    <view class="bill-main">
+                        <view class="bill-name">{{row.name}}</view>
+                        <view class="bill-head">{{row.headline}}</view>
+                        <view class="bill-sub" wx:if="{{row.sub}}">{{row.sub}}</view>
+                    </view>
+                    <view class="bill-side">
+                        <text class="bill-amt num" wx:if="{{row.amountText}}">¥{{row.amountText}}</text>
+                        <text class="pill {{row.statusClass}}">{{row.statusText}}</text>
+                    </view>
+                    <text class="chev">{{openId === row.id ? '⌄' : '›'}}</text>
+                </view>
+
+                <!-- 展开编辑 -->
+                <view class="draft" wx:if="{{openId === row.id && draft}}">
+                    <view class="frow">
+                        <text class="flabel">名称</text>
+                        <input class="finput" value="{{draft.name}}" data-field="name" bindinput="handleField" placeholder="{{draft.mode === 'upfront' ? '如 房租' : '如 电费'}}" placeholder-class="ph" />
+                    </view>
+                    <view class="frow">
+                        <text class="flabel">金额</text>
+                        <input class="finput num" type="digit" value="{{draft.amount}}" data-field="amount" bindinput="handleField" placeholder="0.00" placeholder-class="ph" />
+                        <text class="funit">元</text>
+                    </view>
+
+                    <view class="frow" wx:if="{{draft.mode !== 'upfront'}}">
+                        <text class="flabel">每</text>
+                        <input class="finput num every" type="number" value="{{draft.every}}" data-field="every" bindinput="handleField" placeholder="1" placeholder-class="ph" />
+                        <view class="chips">
+                            <text class="chip {{draft.cycle === 'day' ? 'chip-on' : ''}}" data-key="day" catchtap="handleCycle">天</text>
+                            <text class="chip {{draft.cycle === 'week' ? 'chip-on' : ''}}" data-key="week" catchtap="handleCycle">周</text>
+                            <text class="chip {{draft.cycle === 'month' ? 'chip-on' : ''}}" data-key="month" catchtap="handleCycle">月</text>
+                        </view>
+                    </view>
+
+                    <view class="frow" data-field="startDate" data-value="{{draft.startDate}}" bindtap="dpOpen">
+                        <text class="flabel">{{draft.mode === 'upfront' ? '起租' : '首次'}}</text>
+                        <text class="fvalue num">{{draft.startDate}}</text>
+                        <text class="fchev">›</text>
+                    </view>
+
+                    <view class="frow" data-field="endDate" data-value="{{draft.endDate || draft.startDate}}" bindtap="dpOpen">
+                        <text class="flabel">{{draft.mode === 'upfront' ? '到期' : '结束'}}</text>
+                        <text class="fvalue num">{{draft.endDate ? draft.endDate : '不设'}}</text>
+                        <text class="fclear" wx:if="{{draft.endDate}}" data-field="endDate" catchtap="handleClearDate">清除</text>
+                        <text class="fchev">›</text>
+                    </view>
+
+                    <view class="pk-inline" wx:if="{{dp.show}}">
+                        <view class="pk-head">
+                            <view class="pk-side" bindtap="dpClose">取消</view>
+                            <view class="pk-month">
+                                <view class="pk-arrow" data-delta="-1" bindtap="dpShift">‹</view>
+                                <view class="pk-month-label">{{dp.monthLabel}}</view>
+                                <view class="pk-arrow" data-delta="1" bindtap="dpShift">›</view>
+                            </view>
+                            <view class="pk-side pk-side-right" bindtap="dpPickToday">今天</view>
+                        </view>
+                        <view class="pk-week">
+                            <view class="pk-week-cell">一</view>
+                            <view class="pk-week-cell">二</view>
+                            <view class="pk-week-cell">三</view>
+                            <view class="pk-week-cell">四</view>
+                            <view class="pk-week-cell">五</view>
+                            <view class="pk-week-cell">六</view>
+                            <view class="pk-week-cell">日</view>
+                        </view>
+                        <view class="pk-grid">
+                            <view class="pk-cell {{item.inMonth ? '' : 'pk-cell-out'}} {{item.isOn ? 'pk-cell-on' : ''}} {{item.isToday ? 'pk-cell-today' : ''}}"
+                                  wx:for="{{dp.cells}}"
+                                  wx:key="date"
+                                  data-date="{{item.date}}"
+                                  bindtap="dpPick">
+                                <view class="pk-day num">{{item.day}}</view>
+                            </view>
+                        </view>
+                    </view>
+
+                    <view class="draft-hint" wx:if="{{draft.mode === 'upfront'}}">
+                        一次性付的钱按租期天数摊开，报表里看到的是每天的成本，不是签合同那天的集中一大笔。
+                    </view>
+
+                    <view class="draft-actions">
+                        <view class="dbtn del" wx:if="{{!draft.isNew}}" catchtap="handleAskRemove">删除</view>
+                        <view class="dbtn pay" catchtap="handlePay">记一笔</view>
+                        <view class="dbtn save" catchtap="handleSave">保存</view>
+                    </view>
+                </view>
+            </block>
+
+            <view class="add-row" data-mode="{{group.key}}" bindtap="handleNew">{{group.addText}}</view>
+        </view>
+    </block>
+
+    <view class="foot-note">记账提醒在「我的」里设：几点提醒、从哪天到哪天、按天还是按周按月。</view>
+
+    <view class="cf-mask" wx:if="{{confirmShow}}" bindtap="cancelRemove"></view>
+    <view class="cf-panel" wx:if="{{confirmShow}}">
+        <view class="cf-title">删掉这条账单？</view>
+        <view class="cf-text">只删账单本身，已经记过的流水不受影响。</view>
+        <view class="cf-actions">
+            <view class="cf-btn" bindtap="cancelRemove">取消</view>
+            <view class="cf-btn cf-btn-ok" bindtap="doRemove">删除</view>
+        </view>
+    </view>
+
+</view>

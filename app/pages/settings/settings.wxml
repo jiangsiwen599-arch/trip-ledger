@@ -1,0 +1,254 @@
+<view class="page">
+    <view class="page-head">
+        <view class="page-head-sub">填一次，以后自动带出</view>
+    </view>
+
+    <!-- 报销人 -->
+    <view class="section-title">报销单信息</view>
+    <view class="sheet">
+        <view class="frow">
+            <text class="flabel">姓名</text>
+            <input class="finput" value="{{ownerName}}" data-field="ownerName" bindblur="handleBlur" placeholder="填你的名字" placeholder-class="ph" />
+        </view>
+        <view class="frow">
+            <text class="flabel">部门</text>
+            <input class="finput" value="{{department}}" data-field="department" bindblur="handleBlur" placeholder="如 检验科" placeholder-class="ph" />
+        </view>
+        <view class="frow">
+            <text class="flabel">常驻地</text>
+            <input class="finput" value="{{homeBase}}" data-field="homeBase" bindblur="handleBlur" placeholder="如 郑州" placeholder-class="ph" />
+        </view>
+    </view>
+
+    <!-- 补贴 -->
+    <view class="section-title">出差补贴</view>
+    <view class="sheet">
+        <view class="frow">
+            <text class="flabel">每天</text>
+            <input class="finput num" type="digit" value="{{subsidyPerDay}}" bindinput="handleSubsidyInput" bindblur="handleSubsidyBlur" placeholder="0.00" placeholder-class="ph" />
+            <text class="funit">元</text>
+        </view>
+        <view class="frow">
+            <text class="flabel">驻场自动记</text>
+            <view class="fswitch">
+                <view class="sw {{autoOn ? 'sw-on' : ''}}" bindtap="handleAutoToggle">
+                    <view class="sw-knob"></view>
+                </view>
+            </view>
+        </view>
+        <block wx:if="{{autoOn}}">
+            <view class="frow">
+                <text class="flabel">驻场地点</text>
+                <input class="finput" value="{{autoPlace}}" bindblur="handleAutoPlaceBlur" placeholder="如 渭南" placeholder-class="ph" />
+            </view>
+            <view class="frow" data-field="startDate" data-extra="auto" data-value="{{autoStart}}" bindtap="dpOpen">
+                <text class="flabel">开始</text>
+                <text class="fvalue num">{{autoStart ? autoStart : '从今天'}}</text>
+                <text class="fchev">›</text>
+            </view>
+            <view class="frow" data-field="endDate" data-extra="auto" data-value="{{autoEnd}}" bindtap="dpOpen">
+                <text class="flabel">结束</text>
+                <text class="fvalue num">{{autoEnd ? autoEnd : '一直记'}}</text>
+                <text class="fclear" wx:if="{{autoEnd}}" data-field="endDate" catchtap="handleAutoClear">清除</text>
+                <text class="fchev">›</text>
+            </view>
+
+            <view class="pk-inline" wx:if="{{dp.show}}">
+                <view class="pk-head">
+                    <view class="pk-side" bindtap="dpClose">取消</view>
+                    <view class="pk-month">
+                        <view class="pk-arrow" data-delta="-1" bindtap="dpShift">‹</view>
+                        <view class="pk-month-label">{{dp.monthLabel}}</view>
+                        <view class="pk-arrow" data-delta="1" bindtap="dpShift">›</view>
+                    </view>
+                    <view class="pk-side pk-side-right" bindtap="dpPickToday">今天</view>
+                </view>
+                <view class="pk-week">
+                    <view class="pk-week-cell">一</view>
+                    <view class="pk-week-cell">二</view>
+                    <view class="pk-week-cell">三</view>
+                    <view class="pk-week-cell">四</view>
+                    <view class="pk-week-cell">五</view>
+                    <view class="pk-week-cell">六</view>
+                    <view class="pk-week-cell">日</view>
+                </view>
+                <view class="pk-grid">
+                    <view class="pk-cell {{item.inMonth ? '' : 'pk-cell-out'}} {{item.isOn ? 'pk-cell-on' : ''}} {{item.isToday ? 'pk-cell-today' : ''}}"
+                          wx:for="{{dp.cells}}"
+                          wx:key="date"
+                          data-date="{{item.date}}"
+                          bindtap="dpPick">
+                        <view class="pk-day num">{{item.day}}</view>
+                    </view>
+                </view>
+            </view>
+            <view class="link-row" bindtap="handleSyncSubsidy">
+                <view class="row-main">
+                    <view class="row-title">立即补齐</view>
+                    <view class="row-sub">把开始日到今天缺的补上</view>
+                </view>
+                <text class="chev">›</text>
+            </view>
+        </block>
+        <view class="row-tip">{{autoText}}。开启后每天自动补一笔，不用天天记；手动删掉的那天不会再补回来。</view>
+    </view>
+
+    <!-- 记账提醒 -->
+    <view class="section-title">记账提醒</view>
+    <view class="sheet">
+        <view class="frow">
+            <text class="flabel">开启</text>
+            <view class="fswitch">
+                <view class="sw {{reminderOn ? 'sw-on' : ''}}" bindtap="handleReminderToggle">
+                    <view class="sw-knob"></view>
+                </view>
+            </view>
+        </view>
+        <block wx:if="{{reminderOn}}">
+            <view class="frow" data-field="time" data-value="{{reminderTime}}" bindtap="tpOpen">
+                <text class="flabel">几点</text>
+                <text class="fvalue num">{{reminderTime}}</text>
+                <text class="fchev">›</text>
+            </view>
+
+            <view class="pk-inline" wx:if="{{tp.show}}">
+                <view class="pk-head">
+                    <view class="pk-side" bindtap="tpClose">取消</view>
+                    <view class="pk-title">提醒时间</view>
+                    <view class="pk-side pk-side-right pk-accent" bindtap="tpConfirm">完成</view>
+                </view>
+                <view class="pk-sel-label">小时</view>
+                <view class="pk-chips pk-chips-wrap">
+                    <view class="pk-chip {{tp.hour === item ? 'pk-chip-on' : ''}}"
+                          wx:for="{{tp.hours}}"
+                          wx:key="*this"
+                          data-value="{{item}}"
+                          bindtap="tpHour">{{item}}</view>
+                </view>
+                <view class="pk-sel-label">分钟</view>
+                <view class="pk-chips pk-chips-wrap">
+                    <view class="pk-chip {{tp.minute === item ? 'pk-chip-on' : ''}}"
+                          wx:for="{{tp.minutes}}"
+                          wx:key="*this"
+                          data-value="{{item}}"
+                          bindtap="tpMinute">{{item}}</view>
+                </view>
+            </view>
+            <view class="frow">
+                <text class="flabel">隔多久</text>
+                <input class="finput num every" type="number" value="{{reminderEvery}}" bindinput="handleReminderEvery" placeholder="1" placeholder-class="ph" />
+                <view class="chips">
+                    <text class="chip {{reminderCycle === 'day' ? 'chip-on' : ''}}" data-key="day" bindtap="handleReminderCycle">天</text>
+                    <text class="chip {{reminderCycle === 'week' ? 'chip-on' : ''}}" data-key="week" bindtap="handleReminderCycle">周</text>
+                    <text class="chip {{reminderCycle === 'month' ? 'chip-on' : ''}}" data-key="month" bindtap="handleReminderCycle">月</text>
+                </view>
+            </view>
+            <view class="frow" data-field="startDate" data-extra="reminder" data-target="dp2" data-value="{{reminderStart}}" bindtap="dpOpen">
+                <text class="flabel">开始</text>
+                <text class="fvalue num">{{reminderStart ? reminderStart : '从今天'}}</text>
+                <text class="fchev">›</text>
+            </view>
+            <view class="frow" data-field="endDate" data-extra="reminder" data-target="dp2" data-value="{{reminderEnd}}" bindtap="dpOpen">
+                <text class="flabel">结束</text>
+                <text class="fvalue num">{{reminderEnd ? reminderEnd : '一直提'}}</text>
+                <text class="fclear" wx:if="{{reminderEnd}}" data-field="endDate" catchtap="handleReminderClear">清除</text>
+                <text class="fchev">›</text>
+            </view>
+
+            <view class="pk-inline" wx:if="{{dp2.show}}">
+                <view class="pk-head">
+                    <view class="pk-side" bindtap="dpClose">取消</view>
+                    <view class="pk-month">
+                        <view class="pk-arrow" data-delta="-1" bindtap="dpShift">‹</view>
+                        <view class="pk-month-label">{{dp2.monthLabel}}</view>
+                        <view class="pk-arrow" data-delta="1" bindtap="dpShift">›</view>
+                    </view>
+                    <view class="pk-side pk-side-right" bindtap="dpPickToday">今天</view>
+                </view>
+                <view class="pk-week">
+                    <view class="pk-week-cell">一</view>
+                    <view class="pk-week-cell">二</view>
+                    <view class="pk-week-cell">三</view>
+                    <view class="pk-week-cell">四</view>
+                    <view class="pk-week-cell">五</view>
+                    <view class="pk-week-cell">六</view>
+                    <view class="pk-week-cell">日</view>
+                </view>
+                <view class="pk-grid">
+                    <view class="pk-cell {{item.inMonth ? '' : 'pk-cell-out'}} {{item.isOn ? 'pk-cell-on' : ''}} {{item.isToday ? 'pk-cell-today' : ''}}"
+                          wx:for="{{dp2.cells}}"
+                          wx:key="date"
+                          data-date="{{item.date}}"
+                          bindtap="dpPick">
+                        <view class="pk-day num">{{item.day}}</view>
+                    </view>
+                </view>
+            </view>
+        </block>
+        <view class="row-tip">{{reminderText}}。提醒的是「把今天的账记上」，不是催缴费；当天已经记过就不会再提。</view>
+    </view>
+
+    <!-- 统计 -->
+    <view class="section-title">统计</view>
+    <view class="sheet">
+        <view class="link-row" bindtap="handlePeriod">
+            <view class="row-main">
+                <view class="row-title">周期费用</view>
+                <view class="row-sub">房租一次性、水电物业按期 · 已建 {{billCount}} 条</view>
+            </view>
+            <text class="chev">›</text>
+        </view>
+        <view class="link-row" bindtap="handleStats">
+            <view class="row-main">
+                <view class="row-title">年度统计</view>
+                <view class="row-sub">全年花了多少、钱花哪儿了</view>
+            </view>
+            <text class="chev">›</text>
+        </view>
+    </view>
+
+    <!-- 数据 -->
+    <view class="section-title">数据</view>
+    <view class="sheet">
+        <view class="row-tip top">现在有 {{dataCount}} 笔流水、{{reportCount}} 张报销单，都存在这台手机上。</view>
+        <view class="link-row" bindtap="handleExport">
+            <view class="row-main">
+                <view class="row-title">导出备份</view>
+                <view class="row-sub">复制全部数据</view>
+            </view>
+            <text class="chev">›</text>
+        </view>
+        <view class="link-row" bindtap="handleImport">
+            <view class="row-main">
+                <view class="row-title">恢复备份</view>
+                <view class="row-sub">从剪贴板导入</view>
+            </view>
+            <text class="chev">›</text>
+        </view>
+        <view class="link-row" bindtap="handleClear">
+            <view class="row-main">
+                <view class="row-title danger">清空数据</view>
+            </view>
+            <text class="chev">›</text>
+        </view>
+    </view>
+
+    <view class="row-tip center">换手机、清微信缓存前，先导出一份。</view>
+
+    <view class="about">差旅流水 v1.0</view>
+
+    <view class="cf-tip" wx:if="{{tipText}}">{{tipText}}</view>
+
+    <!-- 确认层 -->
+    <view class="cf-mask" wx:if="{{confirmShow}}" bindtap="cancelConfirm"></view>
+    <view class="cf-panel" wx:if="{{confirmShow}}">
+        <view class="cf-title">{{confirmTitle}}</view>
+        <view class="cf-text">{{confirmText}}</view>
+        <view class="cf-actions">
+            <view class="cf-btn" bindtap="cancelConfirm">取消</view>
+            <view class="cf-btn cf-btn-ok" bindtap="doConfirm">{{confirmOkText}}</view>
+        </view>
+    </view>
+    <!-- 日期选择 -->
+    <!-- 时间选择 -->
+</view>

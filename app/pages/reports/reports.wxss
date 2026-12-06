@@ -1,0 +1,245 @@
+/* 报销：待打包卡 + 单据列表 + 底部打包 sheet */
+
+.page {
+    min-height: 100vh;
+}
+
+/* ============ 待报销 ============ */
+.pending {
+    padding: 30rpx var(--gap) 24rpx;
+}
+
+.pending-label {
+    color: var(--label-2);
+    font-size: var(--fs-footnote);
+}
+
+.pending-amt {
+    margin: 6rpx 0 24rpx;
+    color: var(--label);
+    font-size: var(--fs-large-title);
+    font-weight: 700;
+    letter-spacing: -0.8rpx;
+    line-height: 1.15;
+}
+
+.pending-btn {
+    width: 100%;
+}
+
+/* ============ 单据列表 ============ */
+.rep-row {
+    display: flex;
+    min-height: 96rpx;
+    padding: 22rpx var(--gap);
+    align-items: center;
+}
+
+.rep-row:active {
+    background: var(--bg-fill);
+}
+
+.rep-row + .rep-row {
+    border-top: 1rpx solid var(--sep);
+}
+
+.rep-main {
+    min-width: 0;
+    flex: 1;
+}
+
+.rep-title {
+    overflow: hidden;
+    color: var(--label);
+    font-size: var(--fs-body);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.rep-meta {
+    margin-top: 2rpx;
+    color: var(--label-2);
+    font-size: var(--fs-footnote);
+}
+
+.rep-side {
+    margin-left: 16rpx;
+    flex-shrink: 0;
+    text-align: right;
+}
+
+.rep-amt {
+    display: block;
+    color: var(--label);
+    font-size: var(--fs-body);
+    font-weight: 500;
+}
+
+.rep-side .seal {
+    margin-top: 6rpx;
+}
+
+.chev {
+    margin-left: 10rpx;
+    color: var(--label-3);
+    font-size: 32rpx;
+    line-height: 1;
+}
+
+/* ============ 空态 ============ */
+.empty {
+    padding: 40rpx var(--gap) 32rpx;
+}
+
+.empty-title {
+    color: var(--label);
+    font-size: var(--fs-title3);
+    font-weight: 600;
+}
+
+.empty-text {
+    margin-top: 8rpx;
+    color: var(--label-2);
+    font-size: var(--fs-subhead);
+    line-height: 1.45;
+}
+
+/* ============ 打包 sheet ============ */
+.mask {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 800;
+    background: rgba(0, 0, 0, 0.4);
+}
+
+.composer {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 801;
+    padding-bottom: env(safe-area-inset-bottom);
+    border-radius: 28rpx 28rpx 0 0;
+    background: #ffffff;
+}
+
+.cp-head {
+    display: flex;
+    padding: 26rpx var(--gap);
+    align-items: center;
+    border-bottom: 1rpx solid var(--sep);
+}
+
+.cp-title {
+    flex: 1;
+    color: var(--label);
+    font-size: var(--fs-headline);
+    font-weight: 600;
+    text-align: center;
+}
+
+.cp-cancel,
+.cp-ok {
+    min-width: 100rpx;
+    color: var(--blue);
+    font-size: var(--fs-body);
+}
+
+.cp-ok {
+    font-weight: 600;
+    text-align: right;
+}
+
+.cp-ok-off {
+    color: var(--label-3);
+}
+
+.cp-body {
+    padding: 28rpx var(--gap) calc(28rpx + env(safe-area-inset-bottom));
+}
+
+.cp-range {
+    display: flex;
+    align-items: center;
+}
+
+.cp-date {
+    display: flex;
+    padding: 22rpx var(--gap);
+    align-items: baseline;
+    border-radius: 12rpx;
+    background: var(--bg-fill);
+}
+
+.cp-dl {
+    margin-right: 12rpx;
+    color: var(--label-2);
+    font-size: var(--fs-footnote);
+}
+
+.cp-dv {
+    color: var(--label);
+    font-size: var(--fs-body);
+}
+
+.cp-dash {
+    margin: 0 10rpx;
+    color: var(--label-2);
+}
+
+.cp-preview {
+    margin-top: 24rpx;
+    padding: 22rpx var(--gap);
+    border-radius: 12rpx;
+    background: var(--bg-fill);
+}
+
+.cp-row {
+    display: flex;
+    padding: 6rpx 0;
+    align-items: baseline;
+    justify-content: space-between;
+}
+
+.cp-key {
+    color: var(--label-2);
+    font-size: var(--fs-subhead);
+}
+
+.cp-val {
+    color: var(--label);
+    font-size: var(--fs-subhead);
+}
+
+.cp-sum {
+    color: var(--label);
+    font-size: var(--fs-title3);
+    font-weight: 600;
+}
+
+.cp-upper {
+    margin-top: 6rpx;
+    color: var(--label-2);
+    font-size: var(--fs-footnote);
+    text-align: right;
+}
+
+.cp-cross {
+    margin-top: 14rpx;
+    padding: 12rpx 16rpx;
+    border-radius: 8rpx;
+    background: rgba(255, 149, 0, 0.12);
+    color: #8a5200;
+    font-size: var(--fs-footnote);
+    line-height: 1.4;
+}
+
+.cp-tip {
+    margin-top: 18rpx;
+    color: var(--label-2);
+    font-size: var(--fs-footnote);
+    text-align: center;
+}

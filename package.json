@@ -1,0 +1,19 @@
+{
+    "name": "trip-ledger-app",
+    "version": "1.0.0",
+    "private": true,
+    "description": "差旅流水单 —— iOS 壳工程（Web 版代码原样复用）",
+    "scripts": {
+        "build": "node tools/build_web.js",
+        "ios:add": "npx cap add ios",
+        "ios:sync": "npx cap sync ios"
+    },
+    "dependencies": {
+        "@capacitor/core": "^7.0.0",
+        "@capacitor/ios": "^7.0.0"
+    },
+    "devDependencies": {
+        "@capacitor/cli": "^7.0.0",
+        "puppeteer-core": "^24.0.0"
+    }
+}

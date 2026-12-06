@@ -1,0 +1,179 @@
+/* 我的：iOS 设置页结构（分组 + 表单行 + 链出行） */
+
+.page {
+    min-height: 100vh;
+}
+
+/* ============ 表单行 ============ */
+.frow {
+    display: flex;
+    min-height: 88rpx;
+    padding: 0 var(--gap);
+    align-items: center;
+    border-top: 1rpx solid transparent;
+}
+
+.sheet > .frow + .frow,
+.sheet > .row-tip + .frow {
+    border-top-color: var(--sep);
+}
+
+.flabel {
+    width: 140rpx;
+    flex-shrink: 0;
+    color: var(--label);
+    font-size: var(--fs-body);
+}
+
+.finput {
+    height: 88rpx;
+    flex: 1;
+    color: var(--label);
+    font-size: var(--fs-body);
+    line-height: 88rpx;
+    text-align: right;
+}
+
+.funit {
+    margin-left: 10rpx;
+    color: var(--label-2);
+    font-size: var(--fs-subhead);
+}
+
+/* picker 包了一层，直接子选择器接不上，这里补上分隔线 */
+.sheet > picker + picker > .frow,
+.sheet > .frow + picker > .frow,
+.sheet > picker + .frow,
+.sheet > .frow + .link-row {
+    border-top: 1rpx solid var(--sep);
+}
+
+.fvalue {
+    flex: 1;
+    color: var(--label-2);
+    font-size: var(--fs-body);
+    text-align: right;
+}
+
+.fchev {
+    margin-left: 10rpx;
+    color: var(--label-3);
+    font-size: var(--fs-subhead);
+}
+
+.fclear {
+    margin-left: 16rpx;
+    padding: 4rpx 14rpx;
+    border-radius: 8rpx;
+    background: var(--bg-fill);
+    color: var(--label-2);
+    font-size: var(--fs-caption2);
+}
+
+.fswitch {
+    flex: 1;
+    text-align: right;
+}
+
+.every {
+    max-width: 120rpx;
+}
+
+.chips {
+    display: flex;
+    margin-left: 16rpx;
+    flex-shrink: 0;
+}
+
+.chip {
+    margin-left: 10rpx;
+    padding: 8rpx 20rpx;
+    border-radius: 10rpx;
+    background: var(--bg-fill);
+    color: var(--label-2);
+    font-size: var(--fs-footnote);
+}
+
+.chip-on {
+    background: var(--blue);
+    color: #ffffff;
+}
+
+/* ============ 链出行 ============ */
+.link-row {
+    display: flex;
+    min-height: 88rpx;
+    padding: 18rpx var(--gap);
+    align-items: center;
+}
+
+.link-row:active {
+    background: var(--bg-fill);
+}
+
+.link-row + .link-row,
+.row-tip + .link-row {
+    border-top: 1rpx solid var(--sep);
+}
+
+.row-main {
+    min-width: 0;
+    flex: 1;
+}
+
+.row-title {
+    color: var(--label);
+    font-size: var(--fs-body);
+}
+
+.row-sub {
+    margin-top: 2rpx;
+    color: var(--label-2);
+    font-size: var(--fs-footnote);
+}
+
+.danger {
+    color: var(--red);
+}
+
+.chev {
+    color: var(--label-3);
+    font-size: 32rpx;
+    line-height: 1;
+}
+
+/* ============ 说明文字 ============ */
+.row-tip {
+    padding: 12rpx var(--gap) 18rpx;
+    color: var(--label-2);
+    font-size: var(--fs-footnote);
+    line-height: 1.45;
+}
+
+.row-tip.top {
+    padding: 20rpx var(--gap) 14rpx;
+    border-bottom: 1rpx solid var(--sep);
+}
+
+.row-tip.center {
+    padding: 0 var(--gap) 24rpx;
+    text-align: center;
+}
+
+.about {
+    padding: 8rpx var(--gap) 40rpx;
+    color: var(--label-3);
+    font-size: var(--fs-footnote);
+    text-align: center;
+}
+
+/* ============ 轻提示 ============ */
+.cf-tip {
+    margin: 0 var(--gap) 32rpx;
+    padding: 20rpx var(--gap);
+    border-radius: 12rpx;
+    background: rgba(0, 122, 255, 0.1);
+    color: var(--blue);
+    font-size: var(--fs-footnote);
+    line-height: 1.45;
+}

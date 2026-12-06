@@ -1,0 +1,279 @@
+/* 周期费用：分组列表 + 页内展开编辑，样式沿用系统字号与语义色 */
+
+.sum-card {
+    display: flex;
+    padding: 30rpx 32rpx;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.sum-label {
+    color: var(--label-2);
+    font-size: var(--fs-footnote);
+}
+
+.sum-text {
+    margin-top: 6rpx;
+    color: var(--label-3);
+    font-size: var(--fs-caption1);
+}
+
+.sum-amt {
+    color: var(--label);
+    font-size: var(--fs-title2);
+    font-weight: 600;
+}
+
+.tip-line {
+    margin: 0 var(--gap) 20rpx;
+    padding: 18rpx 24rpx;
+    border-radius: 12rpx;
+    background: var(--bg-fill);
+    color: var(--label-2);
+    font-size: var(--fs-footnote);
+    line-height: 1.5;
+}
+
+.section-note {
+    margin-left: 12rpx;
+    color: var(--label-3);
+    font-size: var(--fs-caption2);
+}
+
+/* ---------- 账单行 ---------- */
+.bill {
+    display: flex;
+    min-height: var(--row-h);
+    padding: 22rpx 32rpx;
+    align-items: center;
+}
+
+.bill:active {
+    background: var(--bg-fill);
+}
+
+.bill + .bill,
+.draft + .bill,
+.bill + .draft {
+    border-top: 1rpx solid var(--sep);
+}
+
+.bill-main {
+    min-width: 0;
+    flex: 1;
+}
+
+.bill-name {
+    color: var(--label);
+    font-size: var(--fs-body);
+    line-height: 1.3;
+}
+
+.bill-head {
+    margin-top: 6rpx;
+    color: var(--label-2);
+    font-size: var(--fs-caption1);
+    line-height: 1.4;
+}
+
+.bill-sub {
+    margin-top: 4rpx;
+    color: var(--label-3);
+    font-size: var(--fs-caption2);
+    line-height: 1.4;
+}
+
+.bill-side {
+    margin-left: 20rpx;
+    flex-shrink: 0;
+    text-align: right;
+}
+
+.bill-amt {
+    color: var(--label);
+    font-size: var(--fs-subhead);
+}
+
+.pill {
+    display: inline-block;
+    margin-top: 6rpx;
+    padding: 2rpx 12rpx;
+    border-radius: 999rpx;
+    font-size: var(--fs-caption2);
+    line-height: 1.6;
+}
+
+.p-overdue {
+    background: rgba(255, 59, 48, 0.12);
+    color: #c9271e;
+}
+
+.p-due {
+    background: rgba(255, 149, 0, 0.16);
+    color: #a86400;
+}
+
+.p-soon {
+    background: rgba(255, 149, 0, 0.1);
+    color: #a86400;
+}
+
+.p-ok {
+    background: var(--bg-fill);
+    color: var(--label-2);
+}
+
+.p-ended {
+    background: var(--bg-fill);
+    color: var(--label-3);
+}
+
+.chev {
+    margin-left: 12rpx;
+    color: var(--label-3);
+    font-size: var(--fs-subhead);
+}
+
+/* ---------- 展开编辑 ---------- */
+.draft {
+    padding: 0 32rpx 24rpx;
+    background: #fafafc;
+}
+
+.frow {
+    display: flex;
+    min-height: 84rpx;
+    align-items: center;
+    border-bottom: 1rpx solid var(--sep);
+}
+
+.flabel {
+    width: 132rpx;
+    flex-shrink: 0;
+    color: var(--label);
+    font-size: var(--fs-body);
+}
+
+.finput {
+    min-width: 0;
+    flex: 1;
+    color: var(--label);
+    font-size: var(--fs-body);
+    text-align: right;
+}
+
+.fvalue {
+    flex: 1;
+    color: var(--label-2);
+    font-size: var(--fs-body);
+    text-align: right;
+}
+
+.funit {
+    margin-left: 10rpx;
+    color: var(--label-3);
+    font-size: var(--fs-footnote);
+}
+
+.fchev {
+    margin-left: 10rpx;
+    color: var(--label-3);
+    font-size: var(--fs-subhead);
+}
+
+.fclear {
+    margin-left: 16rpx;
+    padding: 4rpx 12rpx;
+    border-radius: 8rpx;
+    background: var(--bg-fill);
+    color: var(--label-2);
+    font-size: var(--fs-caption2);
+}
+
+.every {
+    max-width: 110rpx;
+}
+
+.chips {
+    display: flex;
+    margin-left: 16rpx;
+}
+
+.chip {
+    margin-left: 10rpx;
+    padding: 8rpx 20rpx;
+    border-radius: 10rpx;
+    background: var(--bg-fill);
+    color: var(--label-2);
+    font-size: var(--fs-footnote);
+}
+
+.chip-on {
+    background: var(--blue);
+    color: #ffffff;
+}
+
+.draft-hint {
+    padding: 18rpx 0 0;
+    color: var(--label-3);
+    font-size: var(--fs-caption1);
+    line-height: 1.55;
+}
+
+.draft-actions {
+    display: flex;
+    margin-top: 24rpx;
+    gap: 16rpx;
+}
+
+.dbtn {
+    display: flex;
+    min-height: 84rpx;
+    flex: 1;
+    align-items: center;
+    justify-content: center;
+    border-radius: 12rpx;
+    font-size: var(--fs-callout);
+}
+
+.dbtn:active {
+    opacity: 0.72;
+}
+
+.dbtn.del {
+    background: var(--bg-fill);
+    color: var(--red);
+}
+
+.dbtn.pay {
+    background: rgba(0, 122, 255, 0.1);
+    color: var(--blue);
+}
+
+.dbtn.save {
+    background: var(--blue);
+    color: #ffffff;
+    font-weight: 600;
+}
+
+/* ---------- 添加行 ---------- */
+.add-row {
+    display: flex;
+    min-height: var(--row-h);
+    padding: 0 32rpx;
+    align-items: center;
+    border-top: 1rpx solid var(--sep);
+    color: var(--blue);
+    font-size: var(--fs-body);
+}
+
+.add-row:active {
+    background: var(--bg-fill);
+}
+
+.foot-note {
+    margin: 8rpx var(--gap) 40rpx;
+    color: var(--label-3);
+    font-size: var(--fs-caption1);
+    line-height: 1.6;
+}

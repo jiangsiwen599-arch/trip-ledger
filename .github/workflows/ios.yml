@@ -1,0 +1,82 @@
+name: 编译 iOS 安装包
+
+# 在 GitHub 的 macOS 机器上编译出未签名 ipa。
+# 未签名不是问题：Windows 上用 Sideloadly 配自己的 Apple ID 重签即可安装。
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 40
+
+    steps:
+      - name: 取代码
+        uses: actions/checkout@v4
+
+      - name: 装 Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: 安装依赖
+        run: npm install --no-audit --no-fund
+
+      - name: 重新生成 Web 产物
+        run: npm run build
+
+      - name: 检查 Web 产物
+        run: |
+          for f in web/index.html web/gen/pages.js web/gen/templates.js web/gen/app.css; do
+            test -f "$f" || { echo "缺少 $f"; exit 1; }
+          done
+          echo "Web 产物齐全"
+
+      - name: 生成 iOS 工程
+        run: npx cap add ios
+
+      - name: 同步 Web 资源
+        run: npx cap sync ios
+
+      - name: 安装 CocoaPods 依赖
+        run: |
+          cd ios/App
+          if [ -f Podfile ]; then
+            pod install --repo-update || pod install
+          fi
+
+      - name: 编译（不签名）
+        run: |
+          cd ios/App
+          WORKSPACE=$(ls -d *.xcworkspace 2>/dev/null | head -1 || true)
+          COMMON="-scheme App -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY='' CODE_SIGN_ENTITLEMENTS=''"
+          if [ -n "$WORKSPACE" ]; then
+            echo "使用 workspace: $WORKSPACE"
+            xcodebuild -workspace "$WORKSPACE" $COMMON build
+          else
+            echo "使用 project: App.xcodeproj"
+            xcodebuild -project App.xcodeproj $COMMON build
+          fi
+
+      - name: 打包成 ipa
+        run: |
+          APP_PATH=$(find ios/App/build/Build/Products -maxdepth 2 -name '*.app' -type d | head -1)
+          if [ -z "$APP_PATH" ]; then
+            echo "找不到 .app 产物"
+            find ios/App/build -maxdepth 4 -type d | head -40
+            exit 1
+          fi
+          echo "产物: $APP_PATH"
+          mkdir -p Payload
+          cp -R "$APP_PATH" Payload/
+          zip -qry trip-ledger.ipa Payload
+          ls -lh trip-ledger.ipa
+
+      - name: 上传产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: trip-ledger-ipa
+          path: trip-ledger.ipa
+          retention-days: 30

@@ -1,0 +1,375 @@
+'use strict';
+
+/**
+ * 运行时：Page / App / 页面栈 / 导航栏 / tabbar
+ *
+ * 目标是把页面 JS 当成小程序原样执行：
+ *   Page({ data, onLoad, onShow, ... })  →  实例化
+ *   this.setData({...})                  →  合并 data + 重渲染
+ *   wx.navigateTo / navigateBack / switchTab → 页面栈
+ */
+
+(function () {
+    var MP = (window.MP = window.MP || {});
+
+    MP.pageDefs = {};
+    MP.registrationName = null;
+    MP.stack = [];
+    MP.app = null;
+    MP.hostSeq = 0;
+
+    var TAB_PAGES = ['index', 'reports', 'settings'];
+
+    var TAB_ITEMS = [
+        { name: 'index', text: '流水', icon: 'assets/tab-ledger.png', on: 'assets/tab-ledger-on.png' },
+        { name: 'reports', text: '报销', icon: 'assets/tab-report.png', on: 'assets/tab-report-on.png' },
+        { name: 'settings', text: '我的', icon: 'assets/tab-me.png', on: 'assets/tab-me-on.png' },
+    ];
+
+    var TITLES = {};
+    var dom = {};
+
+    function deepClone(value) {
+        if (value === null || typeof value !== 'object') {
+            return value;
+        }
+        if (Array.isArray(value)) {
+            return value.map(deepClone);
+        }
+        var out = {};
+        Object.keys(value).forEach(function (key) {
+            out[key] = deepClone(value[key]);
+        });
+        return out;
+    }
+
+    /* ---------------- 注册 ---------------- */
+
+    window.Page = function (def) {
+        var name = MP.registrationName;
+        if (!name) {
+            throw new Error('Page() 在未标记页面名的情况下被调用');
+        }
+        MP.pageDefs[name] = def || {};
+    };
+
+    window.App = function (def) {
+        MP.app = def || {};
+        if (typeof def.onLaunch === 'function') {
+            def.onLaunch.call(def, {});
+        }
+    };
+
+    window.getApp = function () {
+        return MP.app || {};
+    };
+
+    MP.registerTitles = function (map) {
+        TITLES = map || {};
+    };
+
+    function parseQuery(str) {
+        var out = {};
+        if (!str) {
+            return out;
+        }
+        str.split('&').forEach(function (pair) {
+            if (!pair) {
+                return;
+            }
+            var idx = pair.indexOf('=');
+            var key = idx < 0 ? pair : pair.slice(0, idx);
+            var val = idx < 0 ? '' : pair.slice(idx + 1);
+            try {
+                out[decodeURIComponent(key)] = decodeURIComponent(val);
+            } catch (err) {
+                out[key] = val;
+            }
+        });
+        return out;
+    }
+
+    function splitUrl(url) {
+        var raw = String(url || '').replace(/^\//, '');
+        var q = raw.indexOf('?');
+        var path = q < 0 ? raw : raw.slice(0, q);
+        var query = q < 0 ? '' : raw.slice(q + 1);
+        var name = path.split('/').filter(Boolean).pop() || path;
+        return { name: name, query: parseQuery(query), raw: raw };
+    }
+
+    /* ---------------- 实例 ---------------- */
+
+    function createInstance(name, query) {
+        var def = MP.pageDefs[name];
+        if (!def) {
+            throw new Error('页面未注册：' + name + '（构建是否成功？）');
+        }
+
+        var inst = Object.create(null);
+        Object.keys(def).forEach(function (key) {
+            if (key !== 'data') {
+                inst[key] = def[key];
+            }
+        });
+
+        inst.data = deepClone(def.data || {});
+        inst.__name = name;
+        inst.__options = query || {};
+        inst.__mounted = false;
+
+        inst.setData = function (partial, callback) {
+            if (!partial || typeof partial !== 'object') {
+                if (typeof callback === 'function') {
+                    callback();
+                }
+                return;
+            }
+
+            // 支持 'a.b' / 'a[0].b' 形式（本项目未使用，留作保险）
+            Object.keys(partial).forEach(function (key) {
+                if (key.indexOf('.') > 0 || key.indexOf('[') > 0) {
+                    assignPath(inst.data, key, partial[key]);
+                } else {
+                    inst.data[key] = partial[key];
+                }
+            });
+
+            if (inst.__mounted && inst.__renderer) {
+                inst.__renderer.update(inst.__template);
+            }
+            if (typeof callback === 'function') {
+                setTimeout(callback, 0);
+            }
+        };
+
+        inst.__template = window.__TEMPLATES[name];
+        if (!inst.__template) {
+            throw new Error('页面模板缺失：' + name);
+        }
+        inst.__renderer = new MP.Renderer(inst);
+
+        return inst;
+    }
+
+    function assignPath(root, path, value) {
+        var keys = path.replace(/\[(\d+)\]/g, '.$1').split('.');
+        var cursor = root;
+        for (var i = 0; i < keys.length - 1; i += 1) {
+            var k = keys[i];
+            if (cursor[k] === null || typeof cursor[k] !== 'object') {
+                cursor[k] = /^\d+$/.test(keys[i + 1]) ? [] : {};
+            }
+            cursor = cursor[k];
+        }
+        cursor[keys[keys.length - 1]] = value;
+    }
+
+    /* ---------------- 布局 ---------------- */
+
+    function buildChrome() {
+        dom.app = document.getElementById('app');
+        dom.navbar = document.getElementById('navbar');
+        dom.navTitle = document.getElementById('navbarTitle');
+        dom.navBack = document.getElementById('navbarBack');
+        dom.stage = document.getElementById('stage');
+        dom.tabbar = document.getElementById('tabbar');
+
+        dom.navBack.addEventListener('click', function () {
+            MP.router.navigateBack();
+        });
+    }
+
+    function buildTabbar() {
+        dom.tabbar.textContent = '';
+        TAB_ITEMS.forEach(function (item) {
+            var btn = document.createElement('div');
+            btn.className = 'tab-item';
+            btn.dataset.page = item.name;
+
+            var icon = document.createElement('img');
+            icon.src = item.icon;
+            icon.alt = '';
+
+            var label = document.createElement('span');
+            label.textContent = item.text;
+
+            btn.appendChild(icon);
+            btn.appendChild(label);
+            btn.addEventListener('click', function () {
+                MP.router.switchTab(item.name);
+            });
+
+            dom.tabbar.appendChild(btn);
+        });
+    }
+
+    function isTabPage(name) {
+        return TAB_PAGES.indexOf(name) > -1;
+    }
+
+    function currentEntry() {
+        return MP.stack[MP.stack.length - 1] || null;
+    }
+
+    function syncChrome() {
+        var entry = currentEntry();
+        var name = entry ? entry.name : 'index';
+        var isTab = isTabPage(name);
+
+        dom.navTitle.textContent = TITLES[name] || '差旅流水';
+        dom.navBack.style.visibility = MP.stack.length > 1 && !isTab ? 'visible' : 'hidden';
+        dom.tabbar.style.display = isTab ? '' : 'none';
+
+        Array.prototype.forEach.call(dom.tabbar.children, function (child) {
+            var on = child.dataset.page === name;
+            child.classList.toggle('tab-item-on', on);
+            var icon = child.querySelector('img');
+            var item = TAB_ITEMS.filter(function (row) {
+                return row.name === child.dataset.page;
+            })[0];
+            if (icon && item) {
+                icon.src = on ? item.on : item.icon;
+            }
+        });
+
+        MP.syncRpx();
+    }
+
+    MP.syncRpx = function () {
+        var width = Math.min(window.innerWidth || 375, 480);
+        document.documentElement.style.setProperty('--rpx', width / 750 + 'px');
+        var host = dom.stage ? dom.stage.clientHeight : window.innerHeight;
+        document.documentElement.style.setProperty('--host-h', host + 'px');
+        document.documentElement.style.setProperty('--host-w', width + 'px');
+        document.documentElement.style.setProperty('--app-h', window.innerHeight + 'px');
+    };
+
+    /* ---------------- 打开 / 关闭页面 ---------------- */
+
+    function mountEntry(name, query) {
+        var inst = createInstance(name, query);
+
+        var host = document.createElement('div');
+        host.className = 'page-' + name;
+        host.dataset.host = String((MP.hostSeq += 1));
+        dom.stage.appendChild(host);
+
+        var entry = { name: name, query: query, inst: inst, host: host };
+
+        if (typeof inst.onLoad === 'function') {
+            inst.onLoad.call(inst, query);
+        }
+
+        inst.__mounted = true;
+        inst.__renderer.mount(inst.__template, host);
+        if (typeof inst.onReady === 'function') {
+            inst.onReady.call(inst);
+        }
+
+        if (typeof inst.onShow === 'function') {
+            inst.onShow.call(inst);
+        }
+
+        return entry;
+    }
+
+    function unmountEntry(entry) {
+        if (typeof entry.inst.onUnload === 'function') {
+            entry.inst.onUnload.call(entry.inst);
+        }
+        if (entry.host && entry.host.parentNode) {
+            entry.host.parentNode.removeChild(entry.host);
+        }
+        entry.inst.__mounted = false;
+    }
+
+    function hideAll() {
+        Array.prototype.forEach.call(dom.stage.children, function (child) {
+            child.style.display = 'none';
+        });
+    }
+
+    MP.router = {
+        navigateTo: function (url) {
+            var target = splitUrl(url);
+            var prev = currentEntry();
+            if (prev && typeof prev.inst.onHide === 'function') {
+                prev.inst.onHide.call(prev.inst);
+            }
+
+            hideAll();
+            var entry = mountEntry(target.name, target.query);
+            MP.stack.push(entry);
+            syncChrome();
+
+            return true;
+        },
+
+        navigateBack: function (delta) {
+            var step = delta || 1;
+            for (var i = 0; i < step; i += 1) {
+                if (MP.stack.length <= 1) {
+                    break;
+                }
+                unmountEntry(MP.stack.pop());
+            }
+            hideAll();
+            var entry = currentEntry();
+            if (entry) {
+                entry.host.style.display = '';
+                if (typeof entry.inst.onShow === 'function') {
+                    entry.inst.onShow.call(entry.inst);
+                }
+            }
+            syncChrome();
+        },
+
+        switchTab: function (url) {
+            var target = splitUrl(url);
+            while (MP.stack.length) {
+                unmountEntry(MP.stack.pop());
+            }
+            hideAll();
+            var entry = mountEntry(target.name, target.query);
+            MP.stack.push(entry);
+            syncChrome();
+        },
+
+        reLaunch: function (url) {
+            var target = splitUrl(url);
+            while (MP.stack.length) {
+                unmountEntry(MP.stack.pop());
+            }
+            hideAll();
+            var entry = mountEntry(target.name, target.query);
+            MP.stack.push(entry);
+            syncChrome();
+        },
+    };
+
+    /* ---------------- 启动 ---------------- */
+
+    MP.boot = function () {
+        buildChrome();
+        buildTabbar();
+
+        var start = splitUrl(MP.startUrl || 'index');
+        var entry = mountEntry(start.name, start.query);
+        MP.stack.push(entry);
+        syncChrome();
+
+        window.addEventListener('resize', function () {
+            MP.syncRpx();
+        });
+        window.addEventListener('orientationchange', function () {
+            setTimeout(MP.syncRpx, 120);
+        });
+
+        document.body.classList.remove('booting');
+    };
+
+    MP.resetScroll = function () {
+        dom.stage.scrollTop = 0;
+    };
+})();

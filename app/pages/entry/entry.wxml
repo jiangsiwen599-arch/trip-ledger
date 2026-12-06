@@ -1,0 +1,176 @@
+<view class="page">
+    <!-- 金额：这一页最该先看到的东西 -->
+    <view class="sheet amount-card">
+        <view class="amount-label">{{isEdit ? '金额（可改）' : '这笔多少钱'}}</view>
+        <view class="amount-row">
+            <text class="amount-cur num">¥</text>
+            <input class="amount-input num" type="digit" value="{{amount}}" data-field="amount" bindinput="handleInput" placeholder="0.00" placeholder-class="ph" />
+        </view>
+        <view class="amount-hint" wx:if="{{autoHint}}">{{autoHint}}</view>
+    </view>
+
+    <!-- 类别 -->
+    <view class="section-title">类别</view>
+    <view class="sheet">
+        <view class="cats">
+            <view class="cat {{category === item.key ? 'cat-on' : ''}}" wx:for="{{categories}}" wx:key="key" data-key="{{item.key}}" bindtap="handleCategory">
+                <view class="cat-dot" style="background: {{item.color}}"></view>
+                <text class="cat-name">{{item.name}}</text>
+            </view>
+        </view>
+    </view>
+
+    <!-- 明细 -->
+    <view class="section-title">明细</view>
+    <view class="sheet">
+        <view class="frow" data-field="date" data-value="{{date}}" bindtap="dpOpen">
+            <text class="flabel">{{isHotel ? '入住' : '日期'}}</text>
+            <text class="fvalue num">{{dateDisplay}}</text>
+            <text class="funit">{{weekdayText}}</text>
+            <text class="fchev">›</text>
+        </view>
+
+        <view class="pk-inline" wx:if="{{dp.show}}">
+            <view class="pk-head">
+                <view class="pk-side" bindtap="dpClose">取消</view>
+                <view class="pk-month">
+                    <view class="pk-arrow" data-delta="-1" bindtap="dpShift">‹</view>
+                    <view class="pk-month-label">{{dp.monthLabel}}</view>
+                    <view class="pk-arrow" data-delta="1" bindtap="dpShift">›</view>
+                </view>
+                <view class="pk-side pk-side-right" bindtap="dpPickToday">今天</view>
+            </view>
+            <view class="pk-week">
+                <view class="pk-week-cell">一</view>
+                <view class="pk-week-cell">二</view>
+                <view class="pk-week-cell">三</view>
+                <view class="pk-week-cell">四</view>
+                <view class="pk-week-cell">五</view>
+                <view class="pk-week-cell">六</view>
+                <view class="pk-week-cell">日</view>
+            </view>
+            <view class="pk-grid">
+                <view class="pk-cell {{item.inMonth ? '' : 'pk-cell-out'}} {{item.isOn ? 'pk-cell-on' : ''}} {{item.isToday ? 'pk-cell-today' : ''}}"
+                      wx:for="{{dp.cells}}"
+                      wx:key="date"
+                      data-date="{{item.date}}"
+                      bindtap="dpPick">
+                    <view class="pk-day num">{{item.day}}</view>
+                </view>
+            </view>
+        </view>
+
+        <!-- 交通 -->
+        <block wx:if="{{isRoute}}">
+            <view class="frow">
+                <text class="flabel">出发</text>
+                <input class="finput" value="{{fromPlace}}" data-field="fromPlace" bindinput="handleInput" placeholder="{{fromPlaceholder}}" placeholder-class="ph" />
+            </view>
+            <view class="frow">
+                <text class="flabel">到达</text>
+                <input class="finput" value="{{toPlace}}" data-field="toPlace" bindinput="handleInput" placeholder="{{toPlacePlaceholder}}" placeholder-class="ph" />
+            </view>
+            <view class="frow" wx:if="{{category === 'train' || category === 'flight'}}">
+                <text class="flabel">车次</text>
+                <input class="finput" value="{{vehicleNo}}" data-field="vehicleNo" bindinput="handleInput" placeholder="选填" placeholder-class="ph" />
+            </view>
+        </block>
+
+        <!-- 住宿 -->
+        <block wx:if="{{isHotel}}">
+            <view class="frow">
+                <text class="flabel">城市</text>
+                <input class="finput" value="{{city}}" data-field="city" bindinput="handleInput" placeholder="{{cityPlaceholder}}" placeholder-class="ph" />
+            </view>
+            <view class="frow">
+                <text class="flabel">酒店</text>
+                <input class="finput" value="{{hotelName}}" data-field="hotelName" bindinput="handleInput" placeholder="选填" placeholder-class="ph" />
+            </view>
+            <view class="frow">
+                <text class="flabel">晚数</text>
+                <input class="finput num" type="number" value="{{nights}}" data-field="nights" bindinput="handleInput" placeholder="1" placeholder-class="ph" />
+                <text class="funit">晚</text>
+            </view>
+            <view class="frow">
+                <text class="flabel">每晚</text>
+                <input class="finput num" type="digit" value="{{unitPrice}}" data-field="unitPrice" bindinput="handleInput" placeholder="0.00" placeholder-class="ph" />
+                <text class="funit">元</text>
+            </view>
+            <view class="frow frow-static">
+                <text class="flabel">离店</text>
+                <text class="fvalue fvalue-2 num">{{endDateDisplay}}　{{endWeekdayText}}</text>
+                <text class="funit">自动算</text>
+            </view>
+            <view class="span-hint">{{spanHint}}</view>
+        </block>
+
+        <!-- 补贴 -->
+        <block wx:if="{{isSubsidy}}">
+            <view class="frow">
+                <text class="flabel">城市</text>
+                <input class="finput" value="{{city}}" data-field="city" bindinput="handleInput" placeholder="{{cityPlaceholder}}" placeholder-class="ph" />
+            </view>
+            <view class="frow">
+                <text class="flabel">标准</text>
+                <input class="finput num" type="digit" value="{{perDay}}" data-field="perDay" bindinput="handleInput" placeholder="0.00" placeholder-class="ph" />
+                <text class="funit">元 / 天</text>
+            </view>
+            <view class="frow">
+                <text class="flabel">天数</text>
+                <input class="finput num" type="number" value="{{days}}" data-field="days" bindinput="handleInput" placeholder="1" placeholder-class="ph" />
+                <text class="funit">天</text>
+            </view>
+            <view class="span-hint">标准在「我的」里设一个，记的时候可以临时改这笔。</view>
+        </block>
+
+        <!-- 餐饮 / 其他 -->
+        <block wx:if="{{isSimple}}">
+            <view class="frow">
+                <text class="flabel">城市</text>
+                <input class="finput" value="{{city}}" data-field="city" bindinput="handleInput" placeholder="{{cityPlaceholder}}" placeholder-class="ph" />
+            </view>
+        </block>
+
+        <view class="frow">
+            <text class="flabel">备注</text>
+            <input class="finput" value="{{note}}" data-field="note" bindinput="handleInput" placeholder="{{notePlaceholder}}" placeholder-class="ph" />
+        </view>
+        <view class="frow">
+            <text class="flabel">发票号</text>
+            <input class="finput num" value="{{invoiceNo}}" data-field="invoiceNo" bindinput="handleInput" placeholder="选填" placeholder-class="ph" />
+        </view>
+    </view>
+
+    <!-- 票据 -->
+    <view class="section-title">票据</view>
+    <view class="sheet photo-block">
+        <view class="photos">
+            <view class="photo" wx:for="{{photos}}" wx:key="id">
+                <image class="photo-img" src="{{item.src}}" mode="aspectFill" data-index="{{index}}" bindtap="handlePhotoTap"></image>
+                <view class="photo-del" data-index="{{index}}" catchtap="handlePhotoRemove">✕</view>
+            </view>
+            <view class="photo-add" wx:if="{{photos.length < 4}}" bindtap="handleAddPhoto">
+                <text class="photo-plus">＋</text>
+            </view>
+        </view>
+        <view class="photo-tip">拍下来存证，最多 4 张</view>
+    </view>
+
+    <view class="error-line" wx:if="{{errorText}}">{{errorText}}</view>
+
+    <view class="actions">
+        <view class="btn-ghost del" wx:if="{{isEdit}}" bindtap="handleDelete">删除</view>
+        <view class="btn-primary save" bindtap="handleSave">{{isEdit ? '保存' : '记上'}}</view>
+    </view>
+
+    <!-- 删除确认 -->
+    <view class="cf-mask" wx:if="{{confirmShow}}" bindtap="cancelDelete"></view>
+    <view class="cf-panel" wx:if="{{confirmShow}}">
+        <view class="cf-title">删掉这一笔？</view>
+        <view class="cf-text">删了就找不回来了，票据照片也一起清掉。</view>
+        <view class="cf-actions">
+            <view class="cf-btn" bindtap="cancelDelete">取消</view>
+            <view class="cf-btn cf-btn-ok" bindtap="doDelete">删除</view>
+        </view>
+    </view>
+</view>

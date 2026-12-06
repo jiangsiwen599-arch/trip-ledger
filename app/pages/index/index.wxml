@@ -1,0 +1,138 @@
+<view class="page">
+    <view class="state-box" wx:if="{{viewState === 'loading'}}">
+        <view class="spinner"></view>
+        <text class="state-text">读取中</text>
+    </view>
+
+    <view class="state-box" wx:elif="{{viewState === 'error'}}">
+        <text class="state-title">{{errorText}}</text>
+        <view class="btn-ghost retry" bindtap="handleRetry">重试</view>
+    </view>
+
+    <block wx:else>
+        <view class="page-head">
+            <view class="page-head-sub" wx:if="{{hasData}}">{{ownerText}}</view>
+            <view class="page-head-sub" wx:else>从出发那一刻开始记</view>
+        </view>
+
+        <!-- 记账提醒：提醒的是把账记上，不是催缴费 -->
+        <view class="reminder" wx:if="{{reminder.show}}" bindtap="handleAdd">
+            <view class="reminder-main">
+                <view class="reminder-title">今天还没记账</view>
+                <view class="reminder-sub">{{reminder.sub}}</view>
+                <view class="reminder-bill" wx:if="{{reminder.billText}}">{{reminder.billText}}</view>
+            </view>
+            <view class="reminder-act">记一笔</view>
+        </view>
+
+        <!-- 当前状态 -->
+        <view class="sheet status" wx:if="{{hasData}}">
+            <view class="status-top">
+                <view class="status-left">
+                    <view class="status-label">当前所在地</view>
+                    <view class="status-place" wx:if="{{place}}">{{place.place}}</view>
+                    <view class="status-place status-none" wx:else>未记录</view>
+                </view>
+                <view class="status-right">
+                    <view class="status-label">本程累计</view>
+                    <view class="status-sum num">¥{{streak.totalText}}</view>
+                </view>
+            </view>
+            <view class="status-foot">
+                <view class="seal {{streak.active ? 'seal-live' : 'seal-done'}}">{{streak.active ? '在途' : '已归'}}</view>
+                <text class="status-meta" wx:if="{{streak.active}}">连续第 {{streak.days}} 天 · {{streak.legCount}} 笔</text>
+                <text class="status-meta" wx:else>{{streak.untilDate}} 记录 · {{streak.legCount}} 笔</text>
+            </view>
+        </view>
+
+        <!-- 自动补贴在跑 -->
+        <view class="auto-line" wx:if="{{autoInfo.on}}">
+            <view class="auto-dot"></view>
+            <text class="auto-text">{{autoInfo.text}}</text>
+        </view>
+
+        <!-- 空态 -->
+        <view class="sheet empty" wx:if="{{!hasData}}">
+            <view class="empty-title">还没有记录</view>
+            <view class="empty-text">高铁、打车、住宿、补贴，一笔一笔往下记。攒够一段，就能打包成报销单。</view>
+            <view class="empty-cats">
+                <view class="empty-cat" data-category="train" bindtap="handleQuick">
+                    <view class="cat-dot" style="background: #007aff"></view>
+                    <text class="cat-name">高铁</text>
+                </view>
+                <view class="empty-cat" data-category="taxi" bindtap="handleQuick">
+                    <view class="cat-dot" style="background: #30b0c7"></view>
+                    <text class="cat-name">打车</text>
+                </view>
+                <view class="empty-cat" data-category="hotel" bindtap="handleQuick">
+                    <view class="cat-dot" style="background: #af52de"></view>
+                    <text class="cat-name">住宿</text>
+                </view>
+                <view class="empty-cat" data-category="subsidy" bindtap="handleQuick">
+                    <view class="cat-dot" style="background: #ff9500"></view>
+                    <text class="cat-name">补贴</text>
+                </view>
+            </view>
+        </view>
+
+        <!-- 明细 -->
+        <block wx:if="{{hasData}}">
+            <view class="section-title">明细</view>
+            <view class="sheet list">
+                <block wx:for="{{groups}}" wx:key="date" wx:for-item="group">
+                    <view class="day-head">
+                        <text class="day-date">{{group.dayText}}</text>
+                        <text class="day-week">{{group.weekdayText}}</text>
+                        <text class="day-hotel" wx:if="{{group.hotelNights > 0}}">宿 {{group.hotelNights}} 晚</text>
+                        <text class="day-sum num">{{group.totalText}}</text>
+                    </view>
+                    <view class="row" wx:for="{{group.items}}" wx:key="id" data-id="{{item.id}}" bindtap="handleEdit">
+                        <view class="row-dot" style="background: {{item.dotColor}}"></view>
+                        <view class="row-main">
+                            <view class="row-title">{{item.title}}</view>
+                            <view class="row-sub" wx:if="{{item.subtitle}}">{{item.subtitle}}</view>
+                        </view>
+                        <view class="row-side">
+                            <text class="row-amt num">{{item.amountText}}</text>
+                            <text class="row-tag" wx:if="{{item.photoCount > 0}}">{{item.photoCount}} 张票</text>
+                        </view>
+                        <text class="chev">›</text>
+                    </view>
+                </block>
+            </view>
+
+            <!-- 合计 -->
+            <view class="sheet total">
+                <view class="total-line">
+                    <text class="total-key">合计</text>
+                    <text class="total-amt num">¥{{totals.totalText}}</text>
+                </view>
+                <view class="total-upper">{{totals.upperText}}</view>
+                <view class="total-meta">共 {{totals.count}} 笔 · 票据 {{totals.photoCount}} 张</view>
+            </view>
+
+            <!-- 待报销 -->
+            <view class="sheet link-row" bindtap="handleGoReports">
+                <view class="row-main">
+                    <view class="row-title">待报销</view>
+                    <view class="row-sub">{{pending.count}} 笔还没打包</view>
+                </view>
+                <text class="link-amt num">¥{{pending.totalText}}</text>
+                <text class="chev">›</text>
+            </view>
+
+            <!-- 周期费用 -->
+            <view class="sheet link-row" bindtap="handleGoPeriod">
+                <view class="row-main">
+                    <view class="row-title">周期费用</view>
+                    <view class="row-sub">房租一次付、水电物业按期</view>
+                </view>
+                <text class="chev">›</text>
+            </view>
+        </block>
+    </block>
+
+    <view class="bottom-bar">
+        <view class="btn-primary bar-btn" bindtap="handleAdd">记一笔</view>
+    </view>
+</view>

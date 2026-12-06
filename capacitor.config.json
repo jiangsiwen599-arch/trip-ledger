@@ -1,0 +1,12 @@
+{
+    "appId": "com.huaka.tripledger",
+    "appName": "差旅流水",
+    "webDir": "web",
+    "ios": {
+        "contentInset": "always",
+        "limitsNavigationsToAppBoundDomains": false
+    },
+    "server": {
+        "androidScheme": "https"
+    }
+}

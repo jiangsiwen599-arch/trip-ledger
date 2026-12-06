@@ -1,0 +1,24 @@
+# 依赖
+node_modules/
+# package-lock.json 需要入库，保证 CI 依赖可复现
+
+# 编译产物 / 临时文件
+shots/
+dist/
+*.genie
+.wbapp_*
+
+# iOS 构建中间物（ios/ 工程本身由 CI 生成，不入库）
+ios/App/Pods/
+ios/App/build/
+ios/App/App/public/
+ios/DerivedData/
+Payload/
+*.ipa
+
+# 系统
+.DS_Store
+Thumbs.db
+
+# 小程序端的本地依赖
+app/node_modules/

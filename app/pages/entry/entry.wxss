@@ -1,0 +1,245 @@
+/* 记一笔：iOS 表单（inset grouped），label 左、值右对齐，行高 ≥ 44pt */
+
+.page {
+    min-height: 100vh;
+}
+
+/* ============ 金额卡 ============ */
+.amount-card {
+    padding: 28rpx var(--gap) 24rpx;
+}
+
+.amount-label {
+    color: var(--label-2);
+    font-size: var(--fs-footnote);
+}
+
+.amount-row {
+    display: flex;
+    margin-top: 6rpx;
+    align-items: baseline;
+}
+
+.amount-cur {
+    margin-right: 8rpx;
+    color: var(--label);
+    font-size: var(--fs-title2);
+    font-weight: 600;
+}
+
+.amount-input {
+    height: 104rpx;
+    flex: 1;
+    color: var(--label);
+    font-size: 76rpx;
+    font-weight: 700;
+    letter-spacing: -1rpx;
+    line-height: 104rpx;
+}
+
+.amount-hint {
+    margin-top: 6rpx;
+    color: var(--label-2);
+    font-size: var(--fs-footnote);
+}
+
+/* ============ 类别 ============ */
+.cats {
+    display: flex;
+    padding: 24rpx var(--gap) 20rpx;
+    flex-wrap: wrap;
+}
+
+.cat {
+    display: flex;
+    width: 25%;
+    padding: 14rpx 0;
+    align-items: center;
+    flex-direction: column;
+    border-radius: 12rpx;
+}
+
+.cat:active {
+    background: var(--bg-fill);
+}
+
+.cat-dot {
+    width: 18rpx;
+    height: 18rpx;
+    border-radius: 50%;
+}
+
+.cat-name {
+    margin-top: 10rpx;
+    color: var(--label-2);
+    font-size: var(--fs-caption1);
+}
+
+.cat-on .cat-dot {
+    box-shadow: 0 0 0 8rpx rgba(0, 122, 255, 0.12);
+}
+
+.cat-on .cat-name {
+    color: var(--label);
+    font-weight: 600;
+}
+
+/* ============ 表单行 ============ */
+.frow {
+    display: flex;
+    min-height: 88rpx;
+    padding: 0 var(--gap);
+    align-items: center;
+    border-top: 1rpx solid transparent;
+}
+
+.sheet > .frow + .frow {
+    border-top-color: var(--sep);
+}
+
+.sheet > picker + .frow {
+    border-top-color: var(--sep);
+}
+
+.flabel {
+    width: 132rpx;
+    flex-shrink: 0;
+    color: var(--label);
+    font-size: var(--fs-body);
+}
+
+.finput {
+    height: 88rpx;
+    flex: 1;
+    color: var(--label);
+    font-size: var(--fs-body);
+    line-height: 88rpx;
+    text-align: right;
+}
+
+.fvalue {
+    flex: 1;
+    color: var(--label);
+    font-size: var(--fs-body);
+    text-align: right;
+}
+
+.fvalue-2 {
+    color: var(--label-2);
+}
+
+.funit {
+    margin-left: 10rpx;
+    color: var(--label-2);
+    font-size: var(--fs-subhead);
+}
+
+.fchev {
+    margin-left: 10rpx;
+    color: var(--label-3);
+    font-size: 32rpx;
+    line-height: 1;
+}
+
+.span-hint {
+    padding: 12rpx var(--gap) 18rpx;
+    color: var(--label-2);
+    font-size: var(--fs-footnote);
+    line-height: 1.4;
+}
+
+/* ============ 票据 ============ */
+.photo-block {
+    padding: 24rpx var(--gap) 8rpx;
+}
+
+.photos {
+    display: flex;
+    flex-wrap: wrap;
+}
+
+.photo {
+    position: relative;
+    overflow: hidden;
+    width: 148rpx;
+    height: 148rpx;
+    margin: 0 14rpx 14rpx 0;
+    border-radius: 10rpx;
+    background: var(--bg-fill);
+}
+
+.photo-img {
+    display: block;
+    width: 148rpx;
+    height: 148rpx;
+}
+
+.photo-del {
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 44rpx;
+    height: 44rpx;
+    border-bottom-left-radius: 10rpx;
+    background: rgba(0, 0, 0, 0.5);
+    color: #ffffff;
+    font-size: 22rpx;
+    line-height: 44rpx;
+    text-align: center;
+}
+
+.photo-add {
+    display: flex;
+    width: 148rpx;
+    height: 148rpx;
+    margin-bottom: 14rpx;
+    align-items: center;
+    justify-content: center;
+    border-radius: 10rpx;
+    background: var(--bg-fill);
+}
+
+.photo-plus {
+    color: var(--label-2);
+    font-size: 44rpx;
+    font-weight: 300;
+    line-height: 1;
+}
+
+.photo-tip {
+    padding-bottom: 20rpx;
+    color: var(--label-2);
+    font-size: var(--fs-footnote);
+}
+
+/* ============ 底部操作 ============ */
+.error-line {
+    margin: 0 var(--gap) 16rpx;
+    color: var(--red);
+    font-size: var(--fs-footnote);
+    text-align: center;
+}
+
+.actions {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    display: flex;
+    padding: 16rpx var(--gap) calc(16rpx + env(safe-area-inset-bottom));
+    border-top: 1rpx solid var(--sep);
+    background: rgba(255, 255, 255, 0.94);
+    gap: 20rpx;
+}
+
+.del {
+    width: 180rpx;
+    flex-shrink: 0;
+    color: var(--red);
+    background: var(--bg-card);
+    box-shadow: inset 0 0 0 1rpx var(--sep);
+}
+
+.save {
+    flex: 1;
+}

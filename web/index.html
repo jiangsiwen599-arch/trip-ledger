@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+    <head>
+        <meta charset="utf-8" />
+        <meta
+            name="viewport"
+            content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+        />
+        <meta name="format-detection" content="telephone=no" />
+        <meta name="apple-mobile-web-app-capable" content="yes" />
+        <meta name="mobile-web-app-capable" content="yes" />
+        <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+        <meta name="apple-mobile-web-app-title" content="差旅流水" />
+        <meta name="theme-color" content="#f2f2f7" />
+        <title>差旅流水单</title>
+        <link rel="stylesheet" href="runtime/shell.css" />
+        <link rel="stylesheet" href="gen/app.css" />
+        <script>
+            /*
+             * 发布平台的静态资源要求带 sharecode，而浏览器的预加载扫描器会在
+             * 拿到凭据之前就去抓 manifest / 图标，结果是 403。
+             * 所以这几个 <link> 一律在这里动态生成：路径带上当前 query，
+             * manifest 等 load 之后再挂（此时凭据已就位，图标随之可抓）。
+             */
+            (function () {
+                var q = location.search || '';
+                function add(rel, href) {
+                    var link = document.createElement('link');
+                    link.rel = rel;
+                    link.href = href + q;
+                    document.head.appendChild(link);
+                }
+                add('icon', 'assets/icon-180.png');
+                add('apple-touch-icon', 'assets/icon-180.png');
+                window.addEventListener('load', function () {
+                    add('manifest', 'manifest.webmanifest');
+                });
+            })();
+        </script>
+    </head>
+    <body class="booting">
+        <div id="app">
+            <header id="navbar">
+                <div id="navbarBack"></div>
+                <div id="navbarTitle">差旅流水</div>
+            </header>
+            <div id="stage"></div>
+            <nav id="tabbar"></nav>
+        </div>
+
+        <script src="runtime/render.js"></script>
+        <script src="runtime/wxapi.js"></script>
+        <script src="runtime/runtime.js"></script>
+        <script src="gen/templates.js"></script>
+        <script src="gen/meta.js"></script>
+        <script src="gen/pages.js"></script>
+        <script src="runtime/boot.js"></script>
+    </body>
+</html>

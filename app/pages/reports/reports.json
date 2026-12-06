@@ -1,0 +1,6 @@
+{
+  "navigationBarTitleText": "报销",
+  "enablePullDownRefresh": true,
+  "backgroundColor": "#f2eee6",
+  "usingComponents": {}
+}

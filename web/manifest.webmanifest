@@ -1,0 +1,27 @@
+{
+    "name": "差旅流水单",
+    "short_name": "差旅流水",
+    "description": "连续记录差旅流水，攒够一段打包成报销单。",
+    "lang": "zh-CN",
+    "start_url": "./index.html?sharecode=2KBPTBZRK3",
+    "scope": "./",
+    "display": "standalone",
+    "display_override": ["standalone", "minimal-ui"],
+    "orientation": "portrait",
+    "background_color": "#f2f2f7",
+    "theme_color": "#f2f2f7",
+    "icons": [
+        {
+            "src": "assets/icon-192.png",
+            "sizes": "192x192",
+            "type": "image/png",
+            "purpose": "any"
+        },
+        {
+            "src": "assets/icon-512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "any"
+        }
+    ]
+}

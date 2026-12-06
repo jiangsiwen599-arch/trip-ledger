@@ -1,0 +1,5 @@
+applications:
+  - name: 差旅流水单
+    locator: wbapp_azmKMuJUviYKZm1IFK9naF
+  - name: 差旅流水单
+    locator: wbapp_HRLtPgLaUbdvnPRo0y93rX

@@ -1,0 +1,316 @@
+/* ==========================================================================
+   Web 外壳样式（非业务样式）
+   职责：还原小程序的原生外框 —— 导航栏、tabbar、页面滚动容器，
+   以及 wx.showToast / previewImage 这类系统 UI。
+   业务样式全部来自 app.wxss 与各页 *.wxss 的构建产物。
+   ========================================================================== */
+
+:root {
+    --rpx: 0.13333vw;
+    --host-h: 100vh;
+    --host-w: 100vw;
+    --app-h: 100vh;
+    --navbar-h: 44px;
+    --tabbar-h: 49px;
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+}
+
+html,
+body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    overflow: hidden;
+    background: #f2f2f7;
+    color: #000;
+    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Helvetica Neue', 'Microsoft YaHei',
+        sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-user-select: none;
+    user-select: none;
+    overscroll-behavior: none;
+    touch-action: manipulation;
+}
+
+/* input 在小程序里是原生组件，没有边框和背景；浏览器默认有，
+   不重置的话表单行会多出一圈黑框。 */
+input,
+textarea {
+    border: 0;
+    outline: 0;
+    padding: 0;
+    margin: 0;
+    background: transparent;
+    color: inherit;
+    font-family: inherit;
+    font-size: inherit;
+    line-height: inherit;
+    border-radius: 0;
+    min-width: 0;
+    -webkit-appearance: none;
+    appearance: none;
+    -webkit-user-select: text;
+    user-select: text;
+}
+
+/* placeholder-class 在 Web 里无法按类生效，用统一颜色近似 --label-3 */
+input::placeholder,
+textarea::placeholder {
+    color: rgba(60, 60, 67, 0.3);
+}
+
+input::-webkit-input-placeholder,
+textarea::-webkit-input-placeholder {
+    color: rgba(60, 60, 67, 0.3);
+}
+
+img {
+    -webkit-touch-callout: default;
+}
+
+/* 小程序里的基础元素语义 */
+view {
+    display: block;
+}
+
+text {
+    display: inline;
+}
+
+image {
+    display: inline-block;
+    overflow: hidden;
+}
+
+canvas {
+    display: block;
+}
+
+/* ---------- 骨架 ---------- */
+
+#app {
+    display: flex;
+    flex-direction: column;
+    height: var(--app-h);
+    width: 100%;
+    max-width: 480px;
+    margin: 0 auto;
+    position: relative;
+    background: inherit;
+}
+
+#navbar {
+    flex: 0 0 auto;
+    height: calc(var(--navbar-h) + var(--safe-top));
+    padding-top: var(--safe-top);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    background: #f2f2f7;
+    z-index: 10;
+}
+
+#navbar::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 0.5px;
+    background: rgba(60, 60, 67, 0.18);
+    transform: scaleY(0.5);
+}
+
+#navbarTitle {
+    font-size: 17px;
+    font-weight: 600;
+    letter-spacing: 0.2px;
+    max-width: 60%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#navbarBack {
+    position: absolute;
+    left: 4px;
+    top: var(--safe-top);
+    height: var(--navbar-h);
+    width: 48px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #007aff;
+    cursor: pointer;
+    visibility: hidden;
+}
+
+/* 用边框画 chevron，比字符 ‹ 更接近 iOS 的返回箭头 */
+#navbarBack::before {
+    content: '';
+    width: 10px;
+    height: 10px;
+    border-left: 2.5px solid currentColor;
+    border-bottom: 2.5px solid currentColor;
+    transform: rotate(45deg);
+    border-radius: 1px;
+}
+
+#navbarBack:active {
+    opacity: 0.4;
+}
+
+#stage {
+    flex: 1 1 auto;
+    position: relative;
+    overflow: hidden;
+}
+
+/* 每个页面一个滚动容器，切页时各自保留滚动位置。
+   transform 让容器成为 fixed 定位的参照物 —— 小程序里 position:fixed 相对
+   「页面区域」（不含导航栏与 tabbar），浏览器里默认相对整个视口，
+   不加这一句底部按钮会压到 tabbar 上。 */
+#stage > div {
+    position: absolute;
+    inset: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-y: contain;
+    transform: translateZ(0);
+}
+
+#tabbar {
+    flex: 0 0 auto;
+    height: calc(var(--tabbar-h) + var(--safe-bottom));
+    padding-bottom: var(--safe-bottom);
+    display: flex;
+    background: rgba(249, 249, 249, 0.94);
+    backdrop-filter: saturate(180%) blur(20px);
+    -webkit-backdrop-filter: saturate(180%) blur(20px);
+    border-top: 0.5px solid rgba(60, 60, 67, 0.29);
+    z-index: 10;
+}
+
+.tab-item {
+    flex: 1 1 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    color: #8e8e93;
+    font-size: 10px;
+    cursor: pointer;
+    padding-top: 6px;
+}
+
+.tab-item img {
+    width: 25px;
+    height: 25px;
+    object-fit: contain;
+}
+
+.tab-item:active {
+    opacity: 0.6;
+}
+
+.tab-item-on {
+    color: #007aff;
+}
+
+/* ---------- Toast ---------- */
+
+.mp-toast {
+    position: fixed;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%) scale(0.94);
+    max-width: 70vw;
+    padding: 12px 18px;
+    border-radius: 12px;
+    background: rgba(0, 0, 0, 0.78);
+    color: #fff;
+    font-size: 15px;
+    line-height: 1.35;
+    text-align: center;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.18s ease, transform 0.18s ease;
+    z-index: 9000;
+    word-break: break-all;
+}
+
+.mp-toast-on {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+}
+
+/* ---------- 图片查看 ---------- */
+
+.mp-lightbox {
+    position: fixed;
+    inset: 0;
+    background: #000;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 9100;
+}
+
+.mp-lightbox-on {
+    display: flex;
+}
+
+.mp-lightbox-img {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+}
+
+.mp-lightbox-count {
+    position: absolute;
+    bottom: calc(24px + var(--safe-bottom));
+    left: 0;
+    right: 0;
+    text-align: center;
+    color: rgba(255, 255, 255, 0.8);
+    font-size: 13px;
+}
+
+/* ---------- 启动态 ---------- */
+
+body.booting #navbar,
+body.booting #tabbar {
+    opacity: 0;
+}
+
+body.booting #stage::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 45%;
+    width: 22px;
+    height: 22px;
+    margin-left: -11px;
+    border: 2px solid rgba(60, 60, 67, 0.2);
+    border-top-color: #007aff;
+    border-radius: 50%;
+    animation: mp-spin 0.7s linear infinite;
+}
+
+@keyframes mp-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}

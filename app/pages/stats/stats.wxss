@@ -1,0 +1,223 @@
+/* 统计：年度总额 + 月度柱状 + 构成条 */
+
+.page {
+    min-height: 100vh;
+}
+
+/* ============ 年份切换 ============ */
+.yearbar {
+    display: flex;
+    padding: 4rpx 0 8rpx;
+    align-items: center;
+}
+
+.year-nav {
+    display: flex;
+    width: 64rpx;
+    height: 64rpx;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: var(--bg-fill);
+    color: var(--blue);
+    font-size: 34rpx;
+    line-height: 1;
+}
+
+.year-nav:active {
+    background: var(--bg-fill-2);
+}
+
+.year-text {
+    margin: 0 24rpx;
+    color: var(--label);
+    font-size: var(--fs-title2);
+    font-weight: 700;
+    letter-spacing: -0.3rpx;
+}
+
+/* ============ 总额 ============ */
+.total-card {
+    padding: 30rpx var(--gap) 26rpx;
+}
+
+.tc-label {
+    color: var(--label-2);
+    font-size: var(--fs-footnote);
+}
+
+.tc-amt {
+    margin: 8rpx 0 24rpx;
+    color: var(--label);
+    font-size: var(--fs-large-title);
+    font-weight: 700;
+    letter-spacing: -0.8rpx;
+    line-height: 1.15;
+}
+
+.tc-grid {
+    display: flex;
+    padding-top: 20rpx;
+    border-top: 1rpx solid var(--sep);
+}
+
+.tc-item {
+    display: flex;
+    flex: 1;
+    align-items: flex-start;
+    flex-direction: column;
+}
+
+.tc-v {
+    color: var(--label);
+    font-size: var(--fs-title3);
+    font-weight: 600;
+}
+
+.tc-k {
+    margin-top: 4rpx;
+    color: var(--label-2);
+    font-size: var(--fs-footnote);
+}
+
+/* ============ 空态 ============ */
+.empty {
+    padding: 40rpx var(--gap) 32rpx;
+}
+
+.empty-title {
+    color: var(--label);
+    font-size: var(--fs-title3);
+    font-weight: 600;
+}
+
+.empty-text {
+    margin-top: 8rpx;
+    color: var(--label-2);
+    font-size: var(--fs-subhead);
+    line-height: 1.45;
+}
+
+/* ============ 月度柱 ============ */
+.card {
+    padding: 26rpx var(--gap) 20rpx;
+}
+
+.bars {
+    display: flex;
+    height: 220rpx;
+    align-items: flex-end;
+}
+
+.bar-col {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    flex-direction: column;
+}
+
+.bar-wrap {
+    display: flex;
+    width: 100%;
+    height: 180rpx;
+    align-items: flex-end;
+    justify-content: center;
+}
+
+.bar {
+    width: 20rpx;
+    max-height: 180rpx;
+    border-radius: 4rpx;
+    background: var(--bg-fill-2);
+}
+
+.bar-on {
+    background: var(--blue);
+}
+
+.bar-label {
+    margin-top: 12rpx;
+    color: var(--label-2);
+    font-size: var(--fs-caption2);
+}
+
+/* ============ 构成 ============ */
+.bd {
+    display: flex;
+    padding: 14rpx 0;
+    align-items: flex-start;
+}
+
+.bd + .bd {
+    border-top: 1rpx solid var(--sep);
+}
+
+.bd-dot {
+    width: 16rpx;
+    height: 16rpx;
+    margin-top: 14rpx;
+    margin-right: 16rpx;
+    flex-shrink: 0;
+    border-radius: 50%;
+}
+
+.bd-main {
+    flex: 1;
+}
+
+.bd-top {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+}
+
+.bd-name {
+    color: var(--label);
+    font-size: var(--fs-body);
+}
+
+.bd-val {
+    color: var(--label);
+    font-size: var(--fs-body);
+    font-weight: 500;
+}
+
+.bd-track {
+    height: 6rpx;
+    margin-top: 12rpx;
+    overflow: hidden;
+    border-radius: 3rpx;
+    background: var(--bg-fill);
+}
+
+.bd-fill {
+    height: 6rpx;
+    border-radius: 3rpx;
+    opacity: 0.85;
+}
+
+/* ============ 城市 ============ */
+.city-card {
+    padding: 6rpx var(--gap);
+}
+
+.city {
+    display: flex;
+    min-height: 72rpx;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.city + .city {
+    border-top: 1rpx solid var(--sep);
+}
+
+.city-name {
+    color: var(--label);
+    font-size: var(--fs-body);
+}
+
+.city-val {
+    color: var(--label-2);
+    font-size: var(--fs-body);
+}

@@ -1,0 +1,4263 @@
+/* 由 tools/build_web.js 生成，请勿直接编辑 */
+(function () {
+  var defs = {};
+  var cache = {};
+  function req(id) {
+    if (cache[id]) { return cache[id].exports; }
+    var m = { exports: {} };
+    cache[id] = m;
+    var fn = defs[id];
+    if (!fn) { throw new Error("模块未打包: " + id); }
+    fn(m, m.exports, req);
+    return m.exports;
+  }
+  defs["pages/settings/settings"] = function (module, exports, require) {
+const store = require("utils/store");
+const picker = require("utils/picker");
+const money = require("utils/money");
+const dateUtil = require("utils/date");
+const recurring = require("utils/recurring");
+
+function autoSummary(auto, perDayCents) {
+    if (!auto.on) {
+        return '未开启';
+    }
+    const parts = ['每天 ¥' + money.format(perDayCents)];
+    if (auto.place) {
+        parts.push(auto.place);
+    }
+    if (auto.startDate) {
+        parts.push(dateUtil.dayLabel(auto.startDate) + ' 起');
+    }
+    if (auto.endDate) {
+        parts.push('到 ' + dateUtil.dayLabel(auto.endDate));
+    }
+    return parts.join(' · ');
+}
+
+const PAGE = {
+    data: {
+        dp: picker.emptyState(),
+        dp2: picker.emptyState(),
+        tp: picker.emptyTimeState(),
+        ownerName: '',
+        department: '',
+        homeBase: '',
+        subsidyPerDay: '',
+        dataCount: 0,
+        reportCount: 0,
+        billCount: 0,
+        tipText: '',
+        confirmShow: false,
+        confirmKind: '',
+        confirmTitle: '',
+        confirmText: '',
+        confirmOkText: '删除',
+        pendingImport: null,
+
+        // 记账提醒
+        reminderOn: false,
+        reminderTime: '20:00',
+        reminderCycle: 'day',
+        reminderEvery: '1',
+        reminderStart: '',
+        reminderEnd: '',
+        reminderText: '未开启',
+
+        // 驻场自动补贴
+        autoOn: false,
+        autoPlace: '',
+        autoStart: '',
+        autoEnd: '',
+        autoText: '未开启',
+    },
+
+    onShow() {
+        this.load();
+    },
+
+    load() {
+        const settings = store.getSettings();
+        const reminder = settings.reminder;
+        const auto = settings.autoSubsidy;
+        this.setData({
+            ownerName: settings.ownerName,
+            department: settings.department,
+            homeBase: settings.homeBase,
+            subsidyPerDay: money.centsToInput(settings.subsidyPerDayCents),
+            dataCount: store.legStore.list().data.length,
+            reportCount: store.reportStore.list().data.length,
+            billCount: store.billStore.list().data.length,
+            reminderOn: reminder.on,
+            reminderTime: reminder.time,
+            reminderCycle: reminder.cycle,
+            reminderEvery: String(reminder.every || 1),
+            reminderStart: reminder.startDate,
+            reminderEnd: reminder.endDate,
+            reminderText: recurring.reminderSummary(reminder),
+            autoOn: auto.on,
+            autoPlace: auto.place,
+            autoStart: auto.startDate,
+            autoEnd: auto.endDate,
+            autoText: autoSummary(auto, settings.subsidyPerDayCents),
+        });
+    },
+
+    saveReminder(patch) {
+        store.saveSettings({ reminder: patch });
+        this.load();
+    },
+
+    saveAuto(patch) {
+        store.saveSettings({ autoSubsidy: patch });
+        this.load();
+    },
+
+    handleReminderToggle() {
+        const on = !this.data.reminderOn;
+        this.saveReminder({ on: on });
+        this.setData({ tipText: on ? '已开启：到日子打开首页会提醒你记账' : '已关闭记账提醒' });
+    },
+
+    applyPicked(picked) {
+        if (picked.extra === 'time') {
+            this.saveReminder({ time: picked.value });
+            return;
+        }
+        if (!picked.field || !picked.value) {
+            return;
+        }
+        const patch = {};
+        patch[picked.field] = picked.value;
+        if (picked.extra === 'reminder') {
+            this.saveReminder(patch);
+        } else {
+            this.saveAuto(patch);
+        }
+    },
+
+    handleReminderCycle(event) {
+        this.saveReminder({ cycle: event.currentTarget.dataset.key });
+    },
+
+    handleReminderEvery(event) {
+        const every = Math.max(1, Math.min(60, Number(event.detail.value) || 1));
+        this.saveReminder({ every: every });
+    },
+
+    handleReminderClear(event) {
+        const field = event.currentTarget.dataset.field;
+        const patch = {};
+        patch[field] = '';
+        this.saveReminder(patch);
+    },
+
+    handleAutoToggle() {
+        const on = !this.data.autoOn;
+        this.saveAuto({ on: on });
+        this.setData({ tipText: on ? '已开启：每天自动补一笔补贴' : '已关闭自动补贴' });
+    },
+
+    handleAutoPlaceBlur(event) {
+        const place = (event.detail.value || '').trim();
+        this.saveAuto({ place: place });
+        if (!place) {
+            this.setData({ tipText: '填一下驻场地点，自动补贴要用它做城市' });
+        }
+    },
+
+    handleAutoClear(event) {
+        const field = event.currentTarget.dataset.field;
+        const patch = {};
+        patch[field] = '';
+        this.saveAuto(patch);
+    },
+
+    /** 开了自动补贴但起始日填在过去时，把缺的一次补齐 */
+    handleSyncSubsidy() {
+        const result = recurring.syncAutoSubsidy(store, dateUtil.today());
+        if (result.error) {
+            this.setData({ tipText: '补记失败，检查一下补贴金额和地点' });
+            return;
+        }
+        if (result.plan.reason === 'no-place') {
+            this.setData({ tipText: '先填驻场地点' });
+            return;
+        }
+        if (result.plan.reason === 'no-amount') {
+            this.setData({ tipText: '先把每天的补贴金额填上' });
+            return;
+        }
+        this.setData({
+            tipText: result.added
+                ? '补了 ' + result.added + ' 笔补贴' + (result.plan.capped ? '（只往前补 92 天）' : '')
+                : '没有缺的，已经都记上了',
+        });
+        this.load();
+    },
+
+    handlePeriod() {
+        wx.navigateTo({ url: '/pages/period/period' });
+    },
+
+    handleBlur(event) {
+        const field = event.currentTarget.dataset.field;
+        const value = (event.detail.value || '').trim();
+        const patch = {};
+        patch[field] = value;
+        store.saveSettings(patch);
+        this.setData(patch);
+    },
+
+    handleSubsidyInput(event) {
+        this.setData({ subsidyPerDay: event.detail.value });
+    },
+
+    handleSubsidyBlur(event) {
+        const cents = money.inputToCents(event.detail.value);
+        if (cents <= 0) {
+            this.setData({
+                tipText: '补贴金额要大于 0，已恢复原值',
+                subsidyPerDay: money.centsToInput(store.getSettings().subsidyPerDayCents),
+            });
+            return;
+        }
+        store.saveSettings({ subsidyPerDayCents: cents });
+        this.setData({
+            subsidyPerDay: money.centsToInput(cents),
+            tipText: '补贴标准已改成 ¥' + money.format(cents) + ' / 天',
+        });
+    },
+
+    handleStats() {
+        wx.navigateTo({ url: '/pages/stats/stats' });
+    },
+
+    handleExport() {
+        const payload = store.exportAll();
+        const text = JSON.stringify(payload);
+        const self = this;
+        wx.setClipboardData({
+            data: text,
+            success() {
+                self.setData({
+                    tipText: '备份已复制：' + payload.legs.length + ' 笔流水、' + payload.reports.length + ' 张单。票据照片不进备份。',
+                });
+            },
+            fail() {
+                self.setData({ tipText: '数据太大，复制失败' });
+            },
+        });
+    },
+
+    handleImport() {
+        const self = this;
+        wx.getClipboardData({
+            success(res) {
+                let payload = null;
+                try {
+                    payload = JSON.parse(res.data);
+                } catch (err) {
+                    self.setData({ tipText: '剪贴板里没有可用的备份' });
+                    return;
+                }
+                if (!payload || payload.app !== 'trip-ledger') {
+                    self.setData({ tipText: '剪贴板里的内容不像是备份数据' });
+                    return;
+                }
+                self.setData({
+                    confirmShow: true,
+                    confirmKind: 'import',
+                    confirmTitle: '导入备份？',
+                    confirmText: '将用备份里的 ' + (payload.legs ? payload.legs.length : 0) + ' 笔流水覆盖现在的数据。',
+                    confirmOkText: '覆盖导入',
+                    pendingImport: payload,
+                });
+            },
+            fail() {
+                self.setData({ tipText: '读不到剪贴板' });
+            },
+        });
+    },
+
+    handleClear() {
+        this.setData({
+            confirmShow: true,
+            confirmKind: 'clear',
+            confirmTitle: '清空所有数据？',
+            confirmText: '流水和报销单会全部删掉，无法恢复。建议先导出备份。',
+            confirmOkText: '清空',
+            pendingImport: null,
+        });
+    },
+
+    cancelConfirm() {
+        this.setData({ confirmShow: false, confirmKind: '', pendingImport: null });
+    },
+
+    doConfirm() {
+        const kind = this.data.confirmKind;
+        const payload = this.data.pendingImport;
+        this.setData({ confirmShow: false, confirmKind: '', pendingImport: null });
+        if (kind === 'clear') {
+            store.clearAll();
+            this.setData({ tipText: '已清空' });
+            this.load();
+            return;
+        }
+        if (kind === 'import') {
+            const result = store.importAll(payload);
+            this.setData({ tipText: result.error ? '导入失败，数据格式不对' : '已导入备份' });
+            this.load();
+        }
+    },
+    /* 页内选择器：字面定义，避免依赖运行时混入 */
+    dpOpen(event) {
+        return picker.datePickerMethods.dpOpen.call(this, event);
+    },
+    dpShift(event) {
+        return picker.datePickerMethods.dpShift.call(this, event);
+    },
+    dpPick(event) {
+        return picker.datePickerMethods.dpPick.call(this, event);
+    },
+    dpPickToday(event) {
+        return picker.datePickerMethods.dpPickToday.call(this, event);
+    },
+    dpClose(event) {
+        return picker.datePickerMethods.dpClose.call(this, event);
+    },
+    dpNoop(event) {
+        return picker.datePickerMethods.dpNoop.call(this, event);
+    },
+    tpOpen(event) {
+        return picker.datePickerMethods.tpOpen.call(this, event);
+    },
+    tpHour(event) {
+        return picker.datePickerMethods.tpHour.call(this, event);
+    },
+    tpMinute(event) {
+        return picker.datePickerMethods.tpMinute.call(this, event);
+    },
+    tpConfirm(event) {
+        return picker.datePickerMethods.tpConfirm.call(this, event);
+    },
+    tpClose(event) {
+        return picker.datePickerMethods.tpClose.call(this, event);
+    },
+    tpNoop(event) {
+        return picker.datePickerMethods.tpNoop.call(this, event);
+    },
+
+};
+
+Page(PAGE);
+
+  };
+  defs["utils/recurring"] = function (module, exports, require) {
+const dateUtil = require("utils/date");
+const money = require("utils/money");
+
+/** 循环单位。账单和记账提醒共用一套，避免两处写法不一致 */
+const CYCLES = [
+    { key: 'day', name: '天' },
+    { key: 'week', name: '周' },
+    { key: 'month', name: '月' },
+];
+
+/** 一次最多补记多少天补贴，防止把几个月的历史一次性灌进存储 */
+const MAX_BACKFILL_DAYS = 92;
+
+function cycleName(key) {
+    for (let i = 0; i < CYCLES.length; i += 1) {
+        if (CYCLES[i].key === key) {
+            return CYCLES[i].name;
+        }
+    }
+    return '天';
+}
+
+/** 「每 1 天」显示成「每天」，别写得像参数表 */
+function cycleText(cycle, every) {
+    const step = Math.max(1, Number(every) || 1);
+    if (step === 1) {
+        return '每' + cycleName(cycle);
+    }
+    return '每 ' + step + ' ' + cycleName(cycle);
+}
+
+/** 在 anchor 上按周期前进 times 次 */
+function advance(anchor, cycle, every, times) {
+    const step = Math.max(1, Number(every) || 1);
+    const n = Number(times) || 0;
+    if (cycle === 'week') {
+        return dateUtil.addDays(anchor, 7 * step * n);
+    }
+    if (cycle === 'month') {
+        return dateUtil.addMonths(anchor, step * n);
+    }
+    return dateUtil.addDays(anchor, step * n);
+}
+
+/**
+ * 从 anchor 起，第一个 >= from 的周期日。
+ * 先按差值估一个序号，再双向微调到「刚好不早于 from」，
+ * 这样跨月、月末钳位（31 号落到 2/28）都不会算错。
+ */
+function occurrenceOnOrAfter(anchor, cycle, every, from) {
+    if (!anchor) {
+        return '';
+    }
+    if (!from || from <= anchor) {
+        return anchor;
+    }
+    const step = Math.max(1, Number(every) || 1);
+    let index = 0;
+    if (cycle === 'week') {
+        index = Math.floor(dateUtil.dayCount(anchor, from) / (7 * step));
+    } else if (cycle === 'month') {
+        index = Math.floor(dateUtil.monthDiff(anchor, from) / step);
+    } else {
+        index = Math.floor(dateUtil.dayCount(anchor, from) / step);
+    }
+    if (index < 0) {
+        index = 0;
+    }
+    let cursor = advance(anchor, cycle, step, index);
+    let guard = 0;
+    while (cursor > from && index > 0 && guard < 500) {
+        index -= 1;
+        cursor = advance(anchor, cycle, step, index);
+        guard += 1;
+    }
+    while (cursor < from && guard < 500) {
+        index += 1;
+        cursor = advance(anchor, cycle, step, index);
+        guard += 1;
+    }
+    return cursor;
+}
+
+/** 严格在 dateStr 之后的第一个周期日 */
+function nextOccurrenceAfter(anchor, cycle, every, dateStr) {
+    if (!anchor) {
+        return '';
+    }
+    return occurrenceOnOrAfter(anchor, cycle, every, dateUtil.addDays(dateStr || anchor, 1));
+}
+
+/* ==========================================================================
+   记账提醒：不是催缴费，是提醒「今天该把账记上」
+   ========================================================================== */
+
+function reminderConfig(raw) {
+    const cfg = raw || {};
+    return {
+        on: !!cfg.on,
+        time: /^\d{2}:\d{2}$/.test(String(cfg.time || '')) ? cfg.time : '20:00',
+        cycle: cfg.cycle === 'week' || cfg.cycle === 'month' ? cfg.cycle : 'day',
+        every: Math.max(1, Number(cfg.every) || 1),
+        startDate: cfg.startDate || '',
+        endDate: cfg.endDate || '',
+    };
+}
+
+/** 今天是否落在提醒节奏上 */
+function reminderHit(raw, todayStr) {
+    const cfg = reminderConfig(raw);
+    if (!cfg.on || !todayStr) {
+        return false;
+    }
+    if (cfg.startDate && todayStr < cfg.startDate) {
+        return false;
+    }
+    if (cfg.endDate && todayStr > cfg.endDate) {
+        return false;
+    }
+    const anchor = cfg.startDate || todayStr;
+    return occurrenceOnOrAfter(anchor, cfg.cycle, cfg.every, todayStr) === todayStr;
+}
+
+/** 下一次提醒日（用于「下次提醒」文案） */
+function reminderNext(raw, todayStr) {
+    const cfg = reminderConfig(raw);
+    if (!cfg.on) {
+        return '';
+    }
+    if (cfg.startDate && todayStr < cfg.startDate) {
+        return cfg.startDate;
+    }
+    if (cfg.endDate && todayStr > cfg.endDate) {
+        return '';
+    }
+    const anchor = cfg.startDate || todayStr;
+    if (reminderHit(raw, todayStr)) {
+        return todayStr;
+    }
+    const next = occurrenceOnOrAfter(anchor, cfg.cycle, cfg.every, todayStr);
+    if (cfg.endDate && next > cfg.endDate) {
+        return '';
+    }
+    return next;
+}
+
+function reminderSummary(raw) {
+    const cfg = reminderConfig(raw);
+    if (!cfg.on) {
+        return '未开启';
+    }
+    const parts = [cycleText(cfg.cycle, cfg.every), cfg.time];
+    if (cfg.startDate && cfg.endDate) {
+        parts.push(dateUtil.dayLabel(cfg.startDate) + '–' + dateUtil.dayLabel(cfg.endDate));
+    } else if (cfg.startDate) {
+        parts.push(dateUtil.dayLabel(cfg.startDate) + ' 起');
+    } else if (cfg.endDate) {
+        parts.push('到 ' + dateUtil.dayLabel(cfg.endDate));
+    }
+    return parts.join(' · ');
+}
+
+/* ==========================================================================
+   周期账单：水电物业按周期该交；房租是一次性预付，按天摊
+   ========================================================================== */
+
+/**
+ * 下次该交的日期。
+ * 从首次交费日往后走，跳过「已标记交过」的那些期；
+ * 不按今天裁剪 —— 上期没交就得如实显示逾期，不能悄悄跳到下个月。
+ */
+function billNextDue(bill) {
+    if (!bill || !bill.anchor) {
+        return '';
+    }
+    let due = bill.anchor;
+    if (bill.endDate && due > bill.endDate) {
+        return '';
+    }
+    let guard = 0;
+    while (bill.lastPaidDate && bill.lastPaidDate >= due && guard < 60) {
+        due = nextOccurrenceAfter(bill.anchor, bill.cycle, bill.every, due);
+        guard += 1;
+        if (!due) {
+            return '';
+        }
+        if (bill.endDate && due > bill.endDate) {
+            return '';
+        }
+    }
+    return due;
+}
+
+/**
+ * 账单状态。
+ * overdue = 过了日子还没交，due = 就是今天，soon = 三天内，ok = 还早，ended = 周期已结束
+ */
+function billStatus(bill, todayStr) {
+    if (bill.mode === 'upfront') {
+        if (!bill.endDate) {
+            return { key: 'ok', text: '长期', days: 0, nextDate: '' };
+        }
+        if (todayStr > bill.endDate) {
+            return { key: 'overdue', text: '已到期', days: 0, nextDate: bill.endDate };
+        }
+        const left = dateUtil.dayCount(todayStr, bill.endDate) - 1;
+        if (left <= 15) {
+            return { key: 'soon', text: '还剩 ' + left + ' 天', days: left, nextDate: bill.endDate };
+        }
+        return { key: 'ok', text: '租期内', days: left, nextDate: bill.endDate };
+    }
+    const due = billNextDue(bill);
+    if (!due) {
+        return { key: 'ended', text: '已结束', days: 0, nextDate: '' };
+    }
+    if (due < todayStr) {
+        return { key: 'overdue', text: '过了 ' + (dateUtil.dayCount(due, todayStr) - 1) + ' 天', days: 0, nextDate: due };
+    }
+    if (due === todayStr) {
+        return { key: 'due', text: '今天该交', days: 0, nextDate: due };
+    }
+    const left = dateUtil.dayCount(todayStr, due) - 1;
+    return { key: left <= 3 ? 'soon' : 'ok', text: left + ' 天后', days: left, nextDate: due };
+}
+
+/** 两段日期的重叠天数（含首尾） */
+function overlapDays(aStart, aEnd, bStart, bEnd) {
+    const start = aStart > bStart ? aStart : bStart;
+    const end = aEnd < bEnd ? aEnd : bEnd;
+    if (!start || !end || end < start) {
+        return 0;
+    }
+    return dateUtil.dayCount(start, end);
+}
+
+/**
+ * 一次性预付的日均。
+ * 房租 12000 元租 365 天 = 32.88 元/天，用这个把一大笔摊到每天的成本里。
+ */
+function upfrontInfo(bill) {
+    const total = Number(bill.amountCents) || 0;
+    const days = dateUtil.dayCount(bill.startDate, bill.endDate);
+    if (!days || total <= 0) {
+        return { days: 0, dailyCents: 0, dailyText: '0.00', totalText: money.format(total), monthCents: 0, monthText: '0.00' };
+    }
+    const dailyCents = total / days;
+    return {
+        days: days,
+        dailyCents: dailyCents,
+        dailyText: money.format(Math.round(dailyCents)),
+        totalText: money.format(total),
+        monthCents: Math.round(dailyCents * 30),
+        monthText: money.format(Math.round(dailyCents * 30)),
+    };
+}
+
+/** 某个自然月内，这段租期实际覆盖多少天、摊到多少钱 */
+function upfrontMonthShare(bill, monthKey) {
+    if (!monthKey) {
+        return { days: 0, cents: 0, text: '0.00' };
+    }
+    const info = upfrontInfo(bill);
+    const monthStart = monthKey + '-01';
+    const nextMonth = dateUtil.addMonths(monthStart, 1);
+    const monthEnd = dateUtil.addDays(nextMonth, -1);
+    const days = overlapDays(bill.startDate || '', bill.endDate || '', monthStart, monthEnd);
+    const cents = Math.round((info.dailyCents || 0) * days);
+    return { days: days, cents: cents, text: money.format(cents) };
+}
+
+/* ==========================================================================
+   驻场补贴自动补记
+   ========================================================================== */
+
+/** 补记计划：哪些日期还缺补贴记录。纯函数，好测 */
+function autoSubsidyPlan(legs, settings, todayStr) {
+    const cfg = (settings && settings.autoSubsidy) || {};
+    const perDay = Number(settings && settings.subsidyPerDayCents) || 0;
+    const empty = { valid: false, reason: '', items: [], days: 0, from: '', to: '', capped: false, place: '' };
+    if (!cfg.on) {
+        empty.reason = 'off';
+        return empty;
+    }
+    const place = String(cfg.place || '').trim();
+    if (!place) {
+        empty.reason = 'no-place';
+        return empty;
+    }
+    if (perDay <= 0) {
+        empty.reason = 'no-amount';
+        return empty;
+    }
+    const start = cfg.startDate || todayStr;
+    const stop = cfg.endDate && cfg.endDate < todayStr ? cfg.endDate : todayStr;
+    if (!start || !stop || stop < start) {
+        empty.reason = 'no-range';
+        return empty;
+    }
+
+    // 已有的补贴记录、被手动删掉的日期，都不再补
+    const covered = {};
+    legs.forEach(function (leg) {
+        if (leg.category === 'subsidy' && leg.date && !covered[leg.date]) {
+            covered[leg.date] = true;
+        }
+    });
+    (cfg.skipDates || []).forEach(function (day) {
+        if (day) {
+            covered[day] = true;
+        }
+    });
+
+    const days = dateUtil.eachDay(start, stop, MAX_BACKFILL_DAYS);
+    const capped = dateUtil.dayCount(start, stop) > MAX_BACKFILL_DAYS;
+    const stamp = Date.now();
+    const items = [];
+    days.forEach(function (day, index) {
+        if (covered[day]) {
+            return;
+        }
+        items.push({
+            id: 'l_auto_' + day.replace(/-/g, ''),
+            date: day,
+            category: 'subsidy',
+            amountCents: perDay,
+            days: 1,
+            perDayCents: perDay,
+            city: place,
+            note: '驻场补贴（自动）',
+            auto: true,
+            autoKey: 'subsidy@' + day,
+            photoCount: 0,
+            createdAt: stamp + index,
+            updatedAt: stamp + index,
+        });
+    });
+
+    return {
+        valid: true,
+        reason: '',
+        place: place,
+        perDayCents: perDay,
+        items: items,
+        days: dateUtil.dayCount(start, stop),
+        from: start,
+        to: stop,
+        capped: capped,
+    };
+}
+
+/** 把计划落库，返回这次补了几笔 */
+function syncAutoSubsidy(store, todayStr) {
+    const settings = store.getSettings();
+    const legs = store.legStore.list().data;
+    const plan = autoSubsidyPlan(legs, settings, todayStr);
+    if (!plan.items.length) {
+        return { added: 0, plan: plan, error: null };
+    }
+    const result = store.legStore.appendAll(plan.items);
+    return { added: result.error ? 0 : plan.items.length, plan: plan, error: result.error };
+}
+
+module.exports = {
+    CYCLES,
+    MAX_BACKFILL_DAYS,
+    cycleName,
+    cycleText,
+    advance,
+    occurrenceOnOrAfter,
+    nextOccurrenceAfter,
+    reminderConfig,
+    reminderHit,
+    reminderNext,
+    reminderSummary,
+    billNextDue,
+    billStatus,
+    overlapDays,
+    upfrontInfo,
+    upfrontMonthShare,
+    autoSubsidyPlan,
+    syncAutoSubsidy,
+};
+
+  };
+  defs["utils/money"] = function (module, exports, require) {
+const DIGITS = ['零', '壹', '贰', '叁', '肆', '伍', '陆', '柒', '捌', '玖'];
+const SMALL_UNITS = ['', '拾', '佰', '仟'];
+const BIG_UNITS = ['', '万', '亿', '万亿'];
+
+function sectionToChinese(section) {
+    let str = '';
+    let pendingZero = false;
+    const len = section.length;
+    for (let i = 0; i < len; i += 1) {
+        const digit = Number(section.charAt(i));
+        const unit = SMALL_UNITS[len - 1 - i];
+        if (digit === 0) {
+            pendingZero = true;
+        } else {
+            if (pendingZero && str !== '') {
+                str += '零';
+            }
+            str += DIGITS[digit] + unit;
+            pendingZero = false;
+        }
+    }
+    return str;
+}
+
+function integerToChinese(value) {
+    if (value === 0) {
+        return '零';
+    }
+    const text = String(value);
+    const sections = [];
+    for (let end = text.length; end > 0; end -= 4) {
+        const start = Math.max(0, end - 4);
+        sections.unshift(text.slice(start, end));
+    }
+    let result = '';
+    for (let i = 0; i < sections.length; i += 1) {
+        const bigIndex = sections.length - 1 - i;
+        const part = sectionToChinese(sections[i]);
+        if (part === '') {
+            if (result !== '' ) {
+                result += '零';
+            }
+        } else {
+            if (result !== '' && part.length < 4 && result.charAt(result.length - 1) !== '零') {
+                result += '零';
+            }
+            result += part + BIG_UNITS[bigIndex];
+        }
+    }
+    return result.replace(/零+$/, '') || '零';
+}
+
+/**
+ * 金额（分）转人民币大写
+ * @param {number} cents 以分为单位的整数
+ */
+function toChinese(cents) {
+    const value = Math.round(Number(cents) || 0);
+    if (value === 0) {
+        return '零元整';
+    }
+    const negative = value < 0;
+    const abs = Math.abs(value);
+    const yuan = Math.floor(abs / 100);
+    const jiao = Math.floor((abs % 100) / 10);
+    const fen = abs % 10;
+
+    let text = '';
+    if (yuan > 0) {
+        text += integerToChinese(yuan) + '元';
+    }
+    if (jiao === 0 && fen === 0) {
+        text += '整';
+        return (negative ? '负' : '') + text;
+    }
+    if (jiao > 0) {
+        text += DIGITS[jiao] + '角';
+    } else if (yuan > 0) {
+        text += '零';
+    }
+    if (fen > 0) {
+        text += DIGITS[fen] + '分';
+    }
+    return (negative ? '负' : '') + text;
+}
+
+/** 分 -> 数字字符串，用于输入框 */
+function centsToInput(cents) {
+    const value = Math.round(Number(cents) || 0);
+    if (value % 100 === 0) {
+        return String(value / 100);
+    }
+    return (value / 100).toFixed(2);
+}
+
+/** 用户输入的元 -> 分 */
+function inputToCents(input) {
+    const text = String(input === null || input === undefined ? '' : input).trim();
+    if (text === '') {
+        return 0;
+    }
+    const parsed = Number(text.replace(/[^\d.\-]/g, ''));
+    if (isNaN(parsed)) {
+        return 0;
+    }
+    return Math.round(parsed * 100);
+}
+
+/** 分 -> 显示文本，浮点安全 */
+function format(cents) {
+    const value = Math.round(Number(cents) || 0);
+    const negative = value < 0;
+    const abs = Math.abs(value);
+    const yuan = Math.floor(abs / 100);
+    const rest = abs % 100;
+    let yuanText = String(yuan);
+    yuanText = yuanText.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    const decimals = rest === 0 ? '00' : (rest < 10 ? '0' + rest : String(rest));
+    return (negative ? '-' : '') + yuanText + '.' + decimals;
+}
+
+module.exports = {
+    toChinese,
+    format,
+    centsToInput,
+    inputToCents,
+};
+
+  };
+  defs["utils/date"] = function (module, exports, require) {
+const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+
+function pad(value) {
+    return value < 10 ? '0' + value : String(value);
+}
+
+function today() {
+    const now = new Date();
+    return now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate());
+}
+
+function nowStamp() {
+    return Date.now();
+}
+
+function parse(dateStr) {
+    if (!dateStr) {
+        return null;
+    }
+    const parts = String(dateStr).split('-');
+    if (parts.length !== 3) {
+        return null;
+    }
+    return new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+}
+
+function format(date) {
+    if (!date) {
+        return '';
+    }
+    return date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate());
+}
+
+function weekday(dateStr) {
+    const date = parse(dateStr);
+    return date ? WEEKDAYS[date.getDay()] : '';
+}
+
+/** 含首尾的天数 */
+function dayCount(start, end) {
+    const from = parse(start);
+    const to = parse(end || start);
+    if (!from || !to) {
+        return 0;
+    }
+    const diff = Math.round((to.getTime() - from.getTime()) / 86400000);
+    return diff < 0 ? 0 : diff + 1;
+}
+
+function monthKeyOf(dateStr) {
+    return String(dateStr || '').slice(0, 7);
+}
+
+function monthLabel(monthKey) {
+    if (!monthKey) {
+        return '';
+    }
+    const parts = monthKey.split('-');
+    return Number(parts[1]) + '月';
+}
+
+function dayLabel(dateStr) {
+    if (!dateStr) {
+        return '';
+    }
+    const parts = String(dateStr).split('-');
+    return parts[1] + '/' + parts[2];
+}
+
+function addDays(dateStr, days) {
+    const date = parse(dateStr);
+    if (!date) {
+        return dateStr;
+    }
+    date.setDate(date.getDate() + days);
+    return format(date);
+}
+
+/** 生成开始到结束之间的每一天（含首尾，默认最多 60 天，可指定上限） */
+function eachDay(start, end, max) {
+    const limit = max === undefined ? 60 : max;
+    const list = [];
+    const total = Math.min(dayCount(start, end), limit);
+    for (let i = 0; i < total; i += 1) {
+        list.push(addDays(start, i));
+    }
+    return list;
+}
+
+/**
+ * 按月推进。
+ * 31 号 + 1 个月落到 2 月时，钳到当月最后一天（2/28 或 2/29），不会溢出到 3 月。
+ */
+function addMonths(dateStr, months) {
+    const date = parse(dateStr);
+    if (!date) {
+        return dateStr;
+    }
+    const year = date.getFullYear();
+    const monthIndex = date.getMonth() + (Number(months) || 0);
+    const day = date.getDate();
+    const lastDay = new Date(year, monthIndex + 1, 0).getDate();
+    return format(new Date(year, monthIndex, Math.min(day, lastDay)));
+}
+
+/** 两个日期相差几个月（只看年月） */
+function monthDiff(from, to) {
+    const a = parse(from);
+    const b = parse(to);
+    if (!a || !b) {
+        return 0;
+    }
+    return (b.getFullYear() - a.getFullYear()) * 12 + (b.getMonth() - a.getMonth());
+}
+
+function currentYear() {
+    return new Date().getFullYear();
+}
+
+module.exports = {
+    today,
+    nowStamp,
+    parse,
+    format,
+    weekday,
+    dayCount,
+    monthKeyOf,
+    monthLabel,
+    dayLabel,
+    addDays,
+    eachDay,
+    addMonths,
+    monthDiff,
+    currentYear,
+};
+
+  };
+  defs["utils/picker"] = function (module, exports, require) {
+// 页内选择器：不依赖原生 <picker>、<switch>，也不依赖 template / fixed 定位
+const dateUtil = require("utils/date");
+
+const HOURS = [];
+for (let i = 0; i < 24; i += 1) {
+    HOURS.push(i < 10 ? '0' + i : String(i));
+}
+
+const MINUTES = ['00', '05', '10', '15', '20', '25', '30', '35', '40', '45', '50', '55'];
+
+const KEYS = ['dp', 'dp2', 'dp3', 'tp', 'tp2', 'lp', 'lp2'];
+
+function pad2(value) {
+    return value < 10 ? '0' + value : String(value);
+}
+
+function monthKeyOf(dateStr) {
+    return String(dateStr || '').slice(0, 7);
+}
+
+/**
+ * 生成一个月的日历格子（周一开头，固定 6 行 = 42 格）
+ * monthKey 为空时用 value 的月份，再退回今天
+ */
+function buildCalendar(value, monthKey) {
+    const base = monthKeyOf(monthKey) || monthKeyOf(value) || monthKeyOf(dateUtil.today());
+    const parts = base.split('-');
+    const year = Number(parts[0]);
+    const month = Number(parts[1]);
+    const todayStr = dateUtil.today();
+
+    const first = new Date(year, month - 1, 1);
+    // getDay(): 0 是周日；换成周一起算的偏移
+    const offset = (first.getDay() + 6) % 7;
+
+    const cells = [];
+    for (let i = 0; i < 42; i += 1) {
+        const cursor = new Date(year, month - 1, 1 - offset + i);
+        const dateStr = dateUtil.format(cursor);
+        cells.push({
+            date: dateStr,
+            day: cursor.getDate(),
+            inMonth: cursor.getMonth() === month - 1,
+            isToday: dateStr === todayStr,
+            isOn: dateStr === value,
+        });
+    }
+
+    return {
+        monthKey: base,
+        monthLabel: year + '年 ' + month + '月',
+        cells: cells,
+    };
+}
+
+/** 切换月份，返回新的 monthKey */
+function shiftMonth(monthKey, delta) {
+    const base = monthKeyOf(monthKey) || monthKeyOf(dateUtil.today());
+    const parts = base.split('-');
+    const date = new Date(Number(parts[0]), Number(parts[1]) - 1 + delta, 1);
+    return date.getFullYear() + '-' + pad2(date.getMonth() + 1);
+}
+
+/** 当前展开的是哪个面板（同页可能有多个，靠 data-target 区分） */
+function openKey(page, first) {
+    const keys = [first, first + '2', first + '3'];
+    for (let i = 0; i < keys.length; i += 1) {
+        const state = page.data[keys[i]];
+        if (state && state.show) {
+            return keys[i];
+        }
+    }
+    return first;
+}
+
+/** 打开一个面板时，把同族其它面板收起来 */
+function closeSiblings(page, patch, prefix, key) {
+    const keys = [prefix, prefix + '2', prefix + '3'];
+    for (let i = 0; i < keys.length; i += 1) {
+        const name = keys[i];
+        const state = page.data[name];
+        if (name !== key && state && state.show) {
+            patch[name] = Object.assign({}, state, { show: false });
+        }
+    }
+}
+
+function emptyState() {
+    return {
+        show: false,
+        field: '',
+        extra: '',
+        value: '',
+        monthKey: '',
+        monthLabel: '',
+        cells: [],
+    };
+}
+
+function emptyTimeState() {
+    return {
+        show: false,
+        field: 'time',
+        hour: '20',
+        minute: '00',
+        hours: HOURS,
+        minutes: MINUTES,
+    };
+}
+
+function emptyListState() {
+    return { show: false, field: 'list', value: '', items: [] };
+}
+
+/**
+ * 页内选择器方法。
+ * 页面只需字面转发（picker.datePickerMethods.xxx.call(this, event)），
+ * 并实现 applyPicked({ field, extra, value }) 把选中的值写回自己的 data。
+ */
+const datePickerMethods = {
+    // ---------- 日期 ----------
+    dpOpen(event) {
+        const dataset = (event && event.currentTarget && event.currentTarget.dataset) || {};
+        const key = dataset.target || 'dp';
+        const value = dataset.value || dateUtil.today();
+        const calendar = buildCalendar(value);
+        const patch = {};
+        closeSiblings(this, patch, 'dp', key);
+        patch[key] = {
+            show: true,
+            field: dataset.field || 'date',
+            extra: dataset.extra || '',
+            value: value,
+            monthKey: calendar.monthKey,
+            monthLabel: calendar.monthLabel,
+            cells: calendar.cells,
+        };
+        this.setData(patch);
+    },
+
+    dpShift(event) {
+        const delta = Number((event.currentTarget.dataset || {}).delta) || 1;
+        const key = openKey(this, 'dp');
+        const state = this.data[key];
+        if (!state) {
+            return;
+        }
+        const calendar = buildCalendar(state.value, shiftMonth(state.monthKey, delta));
+        const patch = {};
+        patch[key] = Object.assign({}, state, {
+            show: true,
+            monthKey: calendar.monthKey,
+            monthLabel: calendar.monthLabel,
+            cells: calendar.cells,
+        });
+        this.setData(patch);
+    },
+
+    dpPick(event) {
+        const value = (event.currentTarget.dataset || {}).date;
+        if (!value) {
+            return;
+        }
+        const key = openKey(this, 'dp');
+        const state = this.data[key];
+        const patch = {};
+        patch[key] = Object.assign({}, state, { show: false });
+        this.setData(patch);
+        this.applyPicked({
+            field: state.field,
+            extra: state.extra,
+            value: value,
+        });
+    },
+
+    dpPickToday() {
+        const key = openKey(this, 'dp');
+        const state = this.data[key];
+        const value = dateUtil.today();
+        const calendar = buildCalendar(value);
+        const patch = {};
+        patch[key] = Object.assign({}, state, {
+            show: false,
+            monthKey: calendar.monthKey,
+            monthLabel: calendar.monthLabel,
+            cells: calendar.cells,
+        });
+        this.setData(patch);
+        this.applyPicked({
+            field: state.field,
+            extra: state.extra,
+            value: value,
+        });
+    },
+
+    dpClose() {
+        const key = openKey(this, 'dp');
+        const patch = {};
+        patch[key] = Object.assign({}, this.data[key], { show: false });
+        this.setData(patch);
+    },
+
+    dpNoop() {},
+
+    // ---------- 时间 ----------
+    tpOpen(event) {
+        const dataset = (event && event.currentTarget && event.currentTarget.dataset) || {};
+        const key = dataset.target || 'tp';
+        const value = dataset.value || '20:00';
+        const parts = String(value).split(':');
+        const patch = {};
+        closeSiblings(this, patch, 'tp', key);
+        patch[key] = {
+            show: true,
+            field: dataset.field || 'time',
+            hour: parts[0] || '20',
+            minute: parts[1] || '00',
+            hours: HOURS,
+            minutes: MINUTES,
+        };
+        this.setData(patch);
+    },
+
+    tpHour(event) {
+        const key = openKey(this, 'tp');
+        const value = (event.currentTarget.dataset || {}).value;
+        const patch = {};
+        patch[key] = Object.assign({}, this.data[key], { hour: value });
+        this.setData(patch);
+    },
+
+    tpMinute(event) {
+        const key = openKey(this, 'tp');
+        const value = (event.currentTarget.dataset || {}).value;
+        const patch = {};
+        patch[key] = Object.assign({}, this.data[key], { minute: value });
+        this.setData(patch);
+    },
+
+    tpConfirm() {
+        const key = openKey(this, 'tp');
+        const state = this.data[key];
+        const patch = {};
+        patch[key] = Object.assign({}, state, { show: false });
+        this.setData(patch);
+        this.applyPicked({
+            field: state.field,
+            extra: 'time',
+            value: state.hour + ':' + state.minute,
+        });
+    },
+
+    tpClose() {
+        const key = openKey(this, 'tp');
+        const patch = {};
+        patch[key] = Object.assign({}, this.data[key], { show: false });
+        this.setData(patch);
+    },
+
+    tpNoop() {},
+
+    // ---------- 列表 ----------
+    lpOpen(event) {
+        const dataset = (event && event.currentTarget && event.currentTarget.dataset) || {};
+        const key = dataset.target || 'lp';
+        const patch = {};
+        closeSiblings(this, patch, 'lp', key);
+        patch[key] = {
+            show: true,
+            field: dataset.field || 'list',
+            value: dataset.value || '',
+            items: dataset.items || [],
+        };
+        this.setData(patch);
+    },
+
+    lpPick(event) {
+        const key = openKey(this, 'lp');
+        const state = this.data[key];
+        const patch = {};
+        patch[key] = Object.assign({}, state, { show: false });
+        this.setData(patch);
+        this.applyPicked({
+            field: state.field,
+            extra: 'list',
+            value: (event.currentTarget.dataset || {}).value,
+        });
+    },
+
+    lpClose() {
+        const key = openKey(this, 'lp');
+        const patch = {};
+        patch[key] = Object.assign({}, this.data[key], { show: false });
+        this.setData(patch);
+    },
+
+    lpNoop() {},
+};
+
+module.exports = {
+    HOURS,
+    MINUTES,
+    buildCalendar,
+    shiftMonth,
+    emptyState,
+    emptyTimeState,
+    emptyListState,
+    datePickerMethods,
+};
+
+  };
+  defs["utils/store"] = function (module, exports, require) {
+const LEGS_KEY = 'ledger.legs.v1';
+const REPORTS_KEY = 'ledger.reports.v1';
+const SETTINGS_KEY = 'ledger.settings.v1';
+const BILLS_KEY = 'ledger.bills.v1';
+
+// color 取 iOS 系统色（Color / System colors），只用来做圆点标识，不铺色块
+const CATEGORIES = [
+    { key: 'taxi', name: '打车', short: '车', tone: 'teal', color: '#30b0c7', hasRoute: true },
+    { key: 'train', name: '火车/高铁', short: '铁', tone: 'blue', color: '#007aff', hasRoute: true },
+    { key: 'flight', name: '飞机', short: '飞', tone: 'indigo', color: '#5856d6', hasRoute: true },
+    { key: 'hotel', name: '住宿', short: '住', tone: 'violet', color: '#af52de', hasRoute: false },
+    { key: 'housing', name: '住房', short: '房', tone: 'brown', color: '#a2845e', hasRoute: false },
+    { key: 'meal', name: '餐饮', short: '餐', tone: 'green', color: '#34c759', hasRoute: false },
+    { key: 'subsidy', name: '出差补贴', short: '补', tone: 'orange', color: '#ff9500', hasRoute: false },
+    { key: 'other', name: '其他', short: '他', tone: 'slate', color: '#8e8e93', hasRoute: false },
+];
+
+const DEFAULT_SETTINGS = {
+    ownerName: '',
+    department: '',
+    homeBase: '',
+    subsidyPerDayCents: 8000,
+    // 驻场补贴：每天到点自动补一笔，省得天天记
+    autoSubsidy: {
+        on: false,
+        place: '',
+        startDate: '',
+        endDate: '',
+        skipDates: [],
+    },
+    // 记账提醒：提醒的是「把账记上」，不是催缴费
+    reminder: {
+        on: true,
+        time: '20:00',
+        cycle: 'day',
+        every: 1,
+        startDate: '',
+        endDate: '',
+    },
+};
+
+const STATUS_MAP = {
+    draft: { text: '待提交', tone: 'wait' },
+    submitted: { text: '已提交', tone: 'live' },
+    settled: { text: '已到账', tone: 'done' },
+};
+
+function statusOf(key) {
+    return STATUS_MAP[key] || STATUS_MAP.draft;
+}
+
+function safeGet(key, fallback) {
+    try {
+        const value = wx.getStorageSync(key);
+        if (value === '' || value === null || typeof value === 'undefined') {
+            return fallback;
+        }
+        return value;
+    } catch (err) {
+        return fallback;
+    }
+}
+
+function safeSet(key, value) {
+    try {
+        wx.setStorageSync(key, value);
+        return null;
+    } catch (err) {
+        return 'CLIENT_EXCEPTION';
+    }
+}
+
+function genId(prefix) {
+    return prefix + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+}
+
+function createLocalStore(storageKey, idPrefix) {
+    function read() {
+        const raw = safeGet(storageKey, []);
+        return Array.isArray(raw) ? raw : [];
+    }
+
+    return {
+        list() {
+            try {
+                return { data: read(), error: null };
+            } catch (err) {
+                return { data: [], error: 'CLIENT_EXCEPTION' };
+            }
+        },
+        getById(id) {
+            if (!id) {
+                return { data: null, error: 'INVALID_ID' };
+            }
+            const found = read().filter(function (item) {
+                return item.id === id;
+            })[0];
+            return found ? { data: found, error: null } : { data: null, error: 'NOT_FOUND_OR_FORBIDDEN' };
+        },
+        create(payload) {
+            if (!payload || !payload.id) {
+                return { data: null, error: 'INVALID_PAYLOAD' };
+            }
+            const items = read();
+            items.push(payload);
+            const error = safeSet(storageKey, items);
+            return { data: payload, error: error };
+        },
+        /** 批量追加：自动补录一次写盘，不要循环 create 把存储读写放大几十倍 */
+        appendAll(list) {
+            if (!Array.isArray(list) || !list.length) {
+                return { data: [], error: null };
+            }
+            const items = read();
+            const known = {};
+            items.forEach(function (item) {
+                known[item.id] = true;
+            });
+            const fresh = list.filter(function (item) {
+                return item && item.id && !known[item.id];
+            });
+            if (!fresh.length) {
+                return { data: [], error: null };
+            }
+            const error = safeSet(storageKey, items.concat(fresh));
+            return { data: fresh, error: error };
+        },
+        update(id, payload) {
+            if (!id) {
+                return { data: null, error: 'INVALID_ID' };
+            }
+            const items = read();
+            let hit = -1;
+            for (let i = 0; i < items.length; i += 1) {
+                if (items[i].id === id) {
+                    hit = i;
+                    break;
+                }
+            }
+            if (hit < 0) {
+                return { data: null, error: 'NOT_FOUND_OR_FORBIDDEN' };
+            }
+            const merged = Object.assign({}, items[hit], payload, { id: id });
+            items[hit] = merged;
+            const error = safeSet(storageKey, items);
+            return { data: merged, error: error };
+        },
+        remove(id) {
+            if (!id) {
+                return { data: null, error: 'INVALID_ID' };
+            }
+            const items = read();
+            const next = items.filter(function (item) {
+                return item.id !== id;
+            });
+            if (next.length === items.length) {
+                return { data: null, error: 'NOT_FOUND_OR_FORBIDDEN' };
+            }
+            const error = safeSet(storageKey, next);
+            return { data: { id: id }, error: error };
+        },
+        replaceAll(items) {
+            const error = safeSet(storageKey, Array.isArray(items) ? items : []);
+            return { data: items, error: error };
+        },
+    };
+}
+
+const legStore = createLocalStore(LEGS_KEY, 'l_');
+const reportStore = createLocalStore(REPORTS_KEY, 'r_');
+const billStore = createLocalStore(BILLS_KEY, 'b_');
+
+/** 嵌套配置要逐层合并，否则新增的默认字段会被老数据整块盖掉 */
+function mergeNested(defaultValue, rawValue) {
+    const base = JSON.parse(JSON.stringify(defaultValue));
+    if (!rawValue || typeof rawValue !== 'object') {
+        return base;
+    }
+    Object.keys(rawValue).forEach(function (key) {
+        base[key] = rawValue[key];
+    });
+    if (defaultValue.skipDates && !Array.isArray(base.skipDates)) {
+        base.skipDates = [];
+    }
+    return base;
+}
+
+function getSettings() {
+    const raw = safeGet(SETTINGS_KEY, null);
+    if (!raw || typeof raw !== 'object') {
+        return JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
+    }
+    const merged = Object.assign({}, DEFAULT_SETTINGS, raw);
+    // 补贴只有一个标准：老版本按档位存数组，迁移时只留第一档的金额
+    // 注意要看 raw，不能看 merged —— merged 已经被默认值填过了
+    if (!(Number(raw.subsidyPerDayCents) > 0)) {
+        const legacy = Array.isArray(raw.subsidyStandards) && raw.subsidyStandards.length
+            ? Number(raw.subsidyStandards[0].amountCents)
+            : 0;
+        merged.subsidyPerDayCents = legacy > 0 ? legacy : DEFAULT_SETTINGS.subsidyPerDayCents;
+    }
+    delete merged.subsidyStandards;
+    merged.autoSubsidy = mergeNested(DEFAULT_SETTINGS.autoSubsidy, raw.autoSubsidy);
+    merged.reminder = mergeNested(DEFAULT_SETTINGS.reminder, raw.reminder);
+    return merged;
+}
+
+function saveSettings(patch) {
+    const next = Object.assign({}, getSettings(), patch || {});
+    if (patch && patch.autoSubsidy) {
+        next.autoSubsidy = Object.assign({}, getSettings().autoSubsidy, patch.autoSubsidy);
+    }
+    if (patch && patch.reminder) {
+        next.reminder = Object.assign({}, getSettings().reminder, patch.reminder);
+    }
+    const error = safeSet(SETTINGS_KEY, next);
+    return { data: next, error: error };
+}
+
+function categoryOf(key) {
+    for (let i = 0; i < CATEGORIES.length; i += 1) {
+        if (CATEGORIES[i].key === key) {
+            return CATEGORIES[i];
+        }
+    }
+    return CATEGORIES[CATEGORIES.length - 1];
+}
+
+/* ---------- 票据照片：一笔一个 key，避免单 key 1MB 上限被撑爆 ---------- */
+const PHOTO_PREFIX = 'ledger.photos.v1.';
+
+function photoKeyOf(legId) {
+    return PHOTO_PREFIX + legId;
+}
+
+function getPhotos(legId) {
+    const raw = safeGet(photoKeyOf(legId), []);
+    return Array.isArray(raw) ? raw : [];
+}
+
+function savePhotos(legId, list) {
+    if (!legId) {
+        return { error: 'INVALID_ID' };
+    }
+    try {
+        if (!list || !list.length) {
+            wx.removeStorageSync(photoKeyOf(legId));
+            return { error: null };
+        }
+        wx.setStorageSync(photoKeyOf(legId), list);
+        return { error: null };
+    } catch (err) {
+        return { error: 'CLIENT_EXCEPTION' };
+    }
+}
+
+function exportAll() {
+    return {
+        app: 'trip-ledger',
+        version: 2,
+        exportedAt: Date.now(),
+        legs: safeGet(LEGS_KEY, []),
+        reports: safeGet(REPORTS_KEY, []),
+        bills: safeGet(BILLS_KEY, []),
+        settings: getSettings(),
+    };
+}
+
+function importAll(payload) {
+    if (!payload || payload.app !== 'trip-ledger' || !Array.isArray(payload.legs)) {
+        return { data: null, error: 'INVALID_PAYLOAD' };
+    }
+    const legsError = safeSet(LEGS_KEY, payload.legs);
+    if (legsError) {
+        return { data: null, error: legsError };
+    }
+    if (Array.isArray(payload.reports)) {
+        safeSet(REPORTS_KEY, payload.reports);
+    }
+    if (Array.isArray(payload.bills)) {
+        safeSet(BILLS_KEY, payload.bills);
+    }
+    if (payload.settings && typeof payload.settings === 'object') {
+        safeSet(SETTINGS_KEY, payload.settings);
+    }
+    return { data: { legs: payload.legs.length }, error: null };
+}
+
+function clearAll() {
+    try {
+        wx.removeStorageSync(LEGS_KEY);
+        wx.removeStorageSync(REPORTS_KEY);
+        wx.removeStorageSync(BILLS_KEY);
+        const info = wx.getStorageInfoSync();
+        (info.keys || []).forEach(function (key) {
+            if (key.indexOf(PHOTO_PREFIX) === 0) {
+                wx.removeStorageSync(key);
+            }
+        });
+        return { data: true, error: null };
+    } catch (err) {
+        return { data: null, error: 'CLIENT_EXCEPTION' };
+    }
+}
+
+module.exports = {
+    CATEGORIES,
+    DEFAULT_SETTINGS,
+    STATUS_MAP,
+    statusOf,
+    legStore,
+    reportStore,
+    billStore,
+    getSettings,
+    saveSettings,
+    categoryOf,
+    genId,
+    getPhotos,
+    savePhotos,
+    exportAll,
+    importAll,
+    clearAll,
+};
+
+  };
+  defs["pages/stats/stats"] = function (module, exports, require) {
+const store = require("utils/store");
+const picker = require("utils/picker");
+const ledger = require("utils/ledger");
+const expenseUtil = require("utils/expense");
+
+const PAGE = {
+    data: {
+        lp: picker.emptyListState(),
+        year: 0,
+        years: [],
+        yearIndex: 0,
+        hasData: false,
+        summary: { totalText: '0.00', count: 0, activeDays: 0, avgText: '0.00' },
+        months: [],
+        cities: [],
+        breakdown: [],
+    },
+
+    onShow() {
+        this.load();
+    },
+
+    onLoad() {
+        this.load();
+    },
+
+    load() {
+        const legs = store.legStore.list().data;
+        const thisYear = new Date().getFullYear();
+        const yearSet = {};
+        legs.forEach(function (leg) {
+            const year = Number((leg.date || '').slice(0, 4));
+            if (year) {
+                yearSet[year] = true;
+            }
+        });
+        yearSet[thisYear] = true;
+        const years = Object.keys(yearSet).map(Number).sort(function (a, b) {
+            return b - a;
+        });
+
+        let year = this.data.year || thisYear;
+        if (years.indexOf(year) < 0) {
+            year = years[0];
+        }
+        const yearIndex = years.indexOf(year);
+
+        const summary = ledger.yearSummary(legs, year);
+        const prefix = String(year) + '-';
+        const yearLegs = legs.filter(function (leg) {
+            return (leg.date || '').indexOf(prefix) === 0;
+        });
+        const breakdown = expenseUtil.summarize(yearLegs).breakdown;
+
+        this.setData({
+            year: year,
+            years: years,
+            yearIndex: yearIndex,
+            hasData: summary.count > 0,
+            summary: {
+                totalText: summary.totalText,
+                count: summary.count,
+                activeDays: summary.activeDays,
+                avgText: summary.avgText,
+            },
+            months: summary.months,
+            cities: summary.cities,
+            breakdown: breakdown,
+        });
+    },
+
+    openYearPicker() {
+        this.setData({
+            lp: {
+                show: true,
+                field: 'year',
+                value: String(this.data.year),
+                items: this.data.years.map(function (item) {
+                    return String(item);
+                }),
+            },
+        });
+    },
+
+    applyPicked(picked) {
+        if (picked.field !== 'year') {
+            return;
+        }
+        const year = Number(picked.value);
+        const index = this.data.years.indexOf(year);
+        this.setData({ year: year, yearIndex: index < 0 ? 0 : index });
+        this.load();
+    },
+
+    handlePrev() {
+        const index = this.data.yearIndex + 1;
+        if (index >= this.data.years.length) {
+            return;
+        }
+        this.setData({ year: this.data.years[index], yearIndex: index });
+        this.load();
+    },
+
+    handleNext() {
+        const index = this.data.yearIndex - 1;
+        if (index < 0) {
+            return;
+        }
+        this.setData({ year: this.data.years[index], yearIndex: index });
+        this.load();
+    },
+    /* 页内选择器：字面定义，避免依赖运行时混入 */
+    lpOpen(event) {
+        return picker.datePickerMethods.lpOpen.call(this, event);
+    },
+    lpPick(event) {
+        return picker.datePickerMethods.lpPick.call(this, event);
+    },
+    lpClose(event) {
+        return picker.datePickerMethods.lpClose.call(this, event);
+    },
+    lpNoop(event) {
+        return picker.datePickerMethods.lpNoop.call(this, event);
+    },
+
+};
+
+Page(PAGE);
+
+  };
+  defs["utils/expense"] = function (module, exports, require) {
+const money = require("utils/money");
+const dateUtil = require("utils/date");
+const store = require("utils/store");
+const ledger = require("utils/ledger");
+
+/** 把一条流水转成可直接渲染的展示对象 */
+function decorate(leg) {
+    const category = store.categoryOf(leg.category);
+    const amountCents = Number(leg.amountCents) || 0;
+    const from = leg.fromPlace || '';
+    const to = leg.toPlace || '';
+    const route = from || to ? from + ' → ' + to : '';
+    const photoCount = Number(leg.photoCount) || 0;
+    const hotelEnd = ledger.hotelEndDate(leg);
+    const spanOfLeg = ledger.spanOf(leg);
+    const isMultiDay = !!(spanOfLeg && spanOfLeg.end > spanOfLeg.start);
+
+    const view = {
+        id: leg.id,
+        date: leg.date || '',
+        category: leg.category,
+        categoryName: category.name,
+        categoryShort: category.short,
+        tone: category.tone,
+        dotColor: category.color,
+        amountCents: amountCents,
+        amountText: money.format(amountCents),
+        dayText: leg.date ? dateUtil.dayLabel(leg.date) : '—',
+        weekdayText: leg.date ? dateUtil.weekday(leg.date) : '',
+        // 跨天住宿一行顶多天，单据上用它代替单个日期
+        spanText: isMultiDay
+            ? dateUtil.dayLabel(spanOfLeg.start) + '→' + dateUtil.dayLabel(spanOfLeg.end)
+            : (leg.date ? dateUtil.dayLabel(leg.date) : '—'),
+        // 单据列窄，同月就省掉月份：01/15-17
+        spanShort: isMultiDay
+            ? (spanOfLeg.start.slice(0, 7) === spanOfLeg.end.slice(0, 7)
+                ? dateUtil.dayLabel(spanOfLeg.start) + '-' + spanOfLeg.end.slice(8)
+                : dateUtil.dayLabel(spanOfLeg.start) + '-' + dateUtil.dayLabel(spanOfLeg.end))
+            : (leg.date ? dateUtil.dayLabel(leg.date) : '—'),
+        isMultiDay: isMultiDay,
+        hotelEndDate: leg.category === 'hotel' ? hotelEnd : '',
+        hotelNights: leg.category === 'hotel' ? (Number(leg.nights) || 0) : 0,
+        title: '',
+        subtitle: '',
+        note: leg.note || '',
+        photoCount: photoCount,
+        createdAt: Number(leg.createdAt) || 0,
+    };
+
+    if (leg.category === 'taxi') {
+        view.title = route || '打车';
+        view.subtitle = leg.note || '';
+    } else if (leg.category === 'train') {
+        view.title = route || '火车';
+        view.subtitle = [leg.vehicleNo, leg.note].filter(Boolean).join(' · ');
+    } else if (leg.category === 'flight') {
+        view.title = route || '飞机';
+        view.subtitle = [leg.vehicleNo, leg.note].filter(Boolean).join(' · ');
+    } else if (leg.category === 'hotel') {
+        view.title = leg.hotelName || (leg.city ? leg.city + ' 住宿' : '住宿');
+        const nights = Number(leg.nights) || 0;
+        const unit = Number(leg.unitPriceCents) || 0;
+        const parts = [];
+        if (leg.city) {
+            parts.push(leg.city);
+        }
+        if (isMultiDay) {
+            parts.push(spanOfLeg.start.slice(5).replace('-', '/') + '→' + spanOfLeg.end.slice(5).replace('-', '/') + ' 退房');
+        } else if (hotelEnd) {
+            parts.push(dateUtil.dayLabel(hotelEnd) + ' 退房');
+        }
+        if (nights > 0) {
+            parts.push(nights + ' 晚');
+        }
+        if (unit > 0) {
+            parts.push('¥' + money.format(unit) + '/晚');
+        }
+        if (leg.note) {
+            parts.push(leg.note);
+        }
+        view.subtitle = parts.join(' · ');
+    } else if (leg.category === 'subsidy') {
+        view.title = (leg.city ? leg.city + ' · ' : '') + '出差补贴';
+        const days = Number(leg.days) || 0;
+        const perDay = Number(leg.perDayCents) || (days > 0 ? Math.round(amountCents / days) : 0);
+        view.subtitle = days + ' 天 × ¥' + money.format(perDay) + (leg.standardName ? ' · ' + leg.standardName : '');
+    } else if (leg.category === 'meal') {
+        view.title = leg.note || (leg.city ? leg.city + ' 餐饮' : '餐饮');
+        view.subtitle = leg.city && leg.note ? leg.city : '';
+    } else {
+        view.title = leg.note || '其他费用';
+        view.subtitle = leg.city && leg.note ? leg.city : '';
+    }
+
+    if (!view.title) {
+        view.title = category.name;
+    }
+    return view;
+}
+
+/** 按日期分组，日期倒序，组内按录入顺序正序 */
+function groupByDate(list) {
+    const order = [];
+    const map = {};
+
+    list.map(decorate).forEach(function (item) {
+        const key = item.date || '未记日期';
+        if (!map[key]) {
+            map[key] = {
+                date: key,
+                dayText: item.date ? dateUtil.dayLabel(item.date) : '—',
+                weekdayText: item.weekdayText || '',
+                items: [],
+                totalCents: 0,
+                totalText: '0.00',
+                hotelNights: 0,
+            };
+            order.push(key);
+        }
+        map[key].items.push(item);
+        map[key].totalCents += item.amountCents;
+        map[key].hotelNights += item.hotelNights;
+    });
+
+    order.forEach(function (key) {
+        const group = map[key];
+        group.items.sort(function (a, b) {
+            return a.createdAt - b.createdAt;
+        });
+        group.totalText = money.format(group.totalCents);
+    });
+
+    order.sort(function (a, b) {
+        if (a === '未记日期') {
+            return 1;
+        }
+        if (b === '未记日期') {
+            return -1;
+        }
+        return a < b ? 1 : -1;
+    });
+
+    return order.map(function (key) {
+        return map[key];
+    });
+}
+
+/** 汇总：总额、大写、分类构成 */
+function summarize(list) {
+    const totals = {};
+    let sum = 0;
+    let photoCount = 0;
+    list.forEach(function (leg) {
+        const cents = Number(leg.amountCents) || 0;
+        const key = leg.category || 'other';
+        totals[key] = (totals[key] || 0) + cents;
+        sum += cents;
+        photoCount += Number(leg.photoCount) || 0;
+    });
+
+    const breakdown = store.CATEGORIES.map(function (category) {
+        const cents = totals[category.key] || 0;
+        return {
+            key: category.key,
+            name: category.name,
+            short: category.short,
+            tone: category.tone,
+            color: category.color,
+            cents: cents,
+            text: money.format(cents),
+            ratio: sum > 0 ? Math.round((cents / sum) * 100) : 0,
+        };
+    }).filter(function (item) {
+        return item.cents > 0;
+    });
+
+    return {
+        totalCents: sum,
+        totalText: money.format(sum),
+        upperText: money.toChinese(sum),
+        count: list.length,
+        photoCount: photoCount,
+        breakdown: breakdown,
+    };
+}
+
+module.exports = {
+    decorate,
+    groupByDate,
+    summarize,
+};
+
+  };
+  defs["utils/ledger"] = function (module, exports, require) {
+const dateUtil = require("utils/date");
+const money = require("utils/money");
+const store = require("utils/store");
+
+function sortAsc(list) {
+    return list.slice().sort(function (a, b) {
+        const da = a.date || '';
+        const db = b.date || '';
+        if (da !== db) {
+            return da < db ? -1 : 1;
+        }
+        return (Number(a.createdAt) || 0) - (Number(b.createdAt) || 0);
+    });
+}
+
+function sortDesc(list) {
+    return sortAsc(list).reverse();
+}
+
+/** 当前所在地：最后一条带终点的记录，其次最后一条带城市的记录 */
+function currentPlace(legs) {
+    const asc = sortAsc(legs);
+    for (let i = asc.length - 1; i >= 0; i -= 1) {
+        const leg = asc[i];
+        if (leg.toPlace) {
+            return {
+                place: leg.toPlace,
+                sinceDate: leg.date || '',
+                sinceText: leg.date ? dateUtil.dayLabel(leg.date) : '',
+                via: leg.fromPlace ? leg.fromPlace + ' → ' + leg.toPlace : leg.toPlace,
+            };
+        }
+    }
+    for (let i = asc.length - 1; i >= 0; i -= 1) {
+        const leg = asc[i];
+        if (leg.city) {
+            return {
+                place: leg.city,
+                sinceDate: leg.date || '',
+                sinceText: leg.date ? dateUtil.dayLabel(leg.date) : '',
+                via: leg.city,
+            };
+        }
+    }
+    return null;
+}
+
+/**
+ * 住宿的离店日。
+ * 一张住宿发票管的是「入住日 → 离店日」这一段，不是某一天。
+ * 老数据没存 endDate 时，用 入住日 + 晚数 推。
+ */
+function hotelEndDate(leg) {
+    const start = leg.date || '';
+    if (leg.category !== 'hotel') {
+        return start;
+    }
+    const stored = leg.endDate || '';
+    if (start && stored && stored > start) {
+        return stored;
+    }
+    const nights = Math.max(1, Number(leg.nights) || 1);
+    return start ? dateUtil.addDays(start, nights) : '';
+}
+
+/** 住宿实际占住的日期（住 N 晚占 N 天，离店那天不算住） */
+function hotelCoverDays(leg) {
+    const start = leg.date || '';
+    if (!start) {
+        return [];
+    }
+    if (leg.category !== 'hotel') {
+        return [start];
+    }
+    const end = hotelEndDate(leg);
+    const lastNight = end ? dateUtil.addDays(end, -1) : start;
+    if (!end || lastNight <= start) {
+        return [start];
+    }
+    return dateUtil.eachDay(start, lastNight);
+}
+
+/** 一条记录占据的日期区间：[首日, 末日] */
+function spanOf(leg) {
+    const start = leg.date || '';
+    if (!start) {
+        return null;
+    }
+    if (leg.category !== 'hotel') {
+        return { start: start, end: start };
+    }
+    const end = hotelEndDate(leg) || start;
+    const lastNight = dateUtil.addDays(end, -1);
+    return { start: start, end: lastNight < start ? start : lastNight };
+}
+
+/** 连续出差：从最后一条记录日期往前推，日期连续的链条 */
+function tripStreak(legs, homeBase) {
+    const empty = { active: false, days: 0, sinceDate: '', untilDate: '', totalCents: 0, totalText: '0.00', legCount: 0, arrivedHome: false };
+    if (!legs.length) {
+        return empty;
+    }
+    // 日期链：住宿覆盖的每一天都算「这天在外面」，否则半夜没别的记录链就断了
+    // 但未来日期（提前订的房/票）不参与「今天是第几天」
+    const todayStr = dateUtil.today();
+    const daySet = {};
+    const coveredByHotel = {};
+    legs.forEach(function (leg) {
+        if (!leg.date || leg.date > todayStr) {
+            return;
+        }
+        daySet[leg.date] = true;
+        if (leg.category === 'hotel') {
+            const days = hotelCoverDays(leg);
+            days.forEach(function (day, index) {
+                if (day > todayStr) {
+                    return;
+                }
+                daySet[day] = true;
+                if (index > 0) {
+                    coveredByHotel[day] = true;
+                }
+            });
+        }
+    });
+    const dates = Object.keys(daySet).sort();
+    if (!dates.length) {
+        return empty;
+    }
+
+    const lastDate = dates[dates.length - 1];
+    const gapToToday = dateUtil.dayCount(lastDate, dateUtil.today()) - 1;
+
+    // 最后一段路回到常驻地，就算这趟结束了，不用再靠时间猜
+    const asc = sortAsc(legs);
+    let lastTo = '';
+    for (let i = asc.length - 1; i >= 0; i -= 1) {
+        if (asc[i].toPlace) {
+            lastTo = asc[i].toPlace;
+            break;
+        }
+    }
+    const base = String(homeBase || '').trim();
+    const arrivedHome = !!(base && lastTo && lastTo.indexOf(base) >= 0);
+
+    const active = !arrivedHome && gapToToday <= 2;
+
+    let cursor = lastDate;
+    const chain = [];
+    while (daySet[cursor]) {
+        chain.unshift(cursor);
+        cursor = dateUtil.addDays(cursor, -1);
+    }
+
+    // 金额只算一次：按记录自己的日期是否落在链区间内判断，住宿不会因为覆盖多天被重复累加
+    const chainStart = chain[0];
+    let totalCents = 0;
+    let legCount = 0;
+    legs.forEach(function (leg) {
+        const span = spanOf(leg);
+        if (!span) {
+            return;
+        }
+        if (span.end < chainStart || span.start > lastDate) {
+            return;
+        }
+        totalCents += Number(leg.amountCents) || 0;
+        legCount += 1;
+    });
+
+    return {
+        active: active,
+        arrivedHome: arrivedHome,
+        days: chain.length,
+        sinceDate: chain[0],
+        untilDate: lastDate,
+        totalCents: totalCents,
+        totalText: money.format(totalCents),
+        legCount: legCount,
+        gapToToday: gapToToday,
+        hotelCoveredDays: Object.keys(coveredByHotel).length,
+    };
+}
+
+/** 未归档进任何报销单的流水 */
+function pendingLegs(legs, reports) {
+    const filed = {};
+    reports.forEach(function (report) {
+        (report.legIds || []).forEach(function (id) {
+            filed[id] = true;
+        });
+    });
+    return legs.filter(function (leg) {
+        return !filed[leg.id];
+    });
+}
+
+/** 最近的路段，用于线路条 */
+function recentRoutes(legs, limit) {
+    const size = limit || 6;
+    const asc = sortAsc(legs);
+    const routes = [];
+    for (let i = asc.length - 1; i >= 0 && routes.length < size; i -= 1) {
+        const leg = asc[i];
+        const category = store.categoryOf(leg.category);
+        if (leg.category !== 'train' && leg.category !== 'flight' && leg.category !== 'taxi') {
+            continue;
+        }
+        if (!leg.fromPlace && !leg.toPlace) {
+            continue;
+        }
+        routes.unshift({
+            id: leg.id,
+            from: leg.fromPlace || '—',
+            to: leg.toPlace || '—',
+            short: category.short,
+            tone: category.tone,
+            dayText: leg.date ? dateUtil.dayLabel(leg.date) : '',
+        });
+    }
+    return routes;
+}
+
+/**
+ * 是否落在报销区间内。
+ * 住宿按「区间相交」判定：跨月的那张 11/30→12/2 的票，
+ * 框 12/1~12/5 也得能被框进来，否则这笔就永远报不掉。
+ */
+function inRange(leg, from, to) {
+    const span = spanOf(leg);
+    if (!span) {
+        return false;
+    }
+    if (from && span.end < from) {
+        return false;
+    }
+    if (to && span.start > to) {
+        return false;
+    }
+    return true;
+}
+
+function pickRange(legs, from, to) {
+    return sortAsc(legs.filter(function (leg) {
+        return inRange(leg, from, to);
+    }));
+}
+
+function monthSummary(legs, monthKey) {
+    const list = legs.filter(function (leg) {
+        return (leg.date || '').slice(0, 7) === monthKey;
+    });
+    let cents = 0;
+    const days = {};
+    list.forEach(function (leg) {
+        cents += Number(leg.amountCents) || 0;
+        if (leg.date) {
+            days[leg.date] = true;
+        }
+    });
+    return {
+        monthKey: monthKey,
+        totalCents: cents,
+        totalText: money.format(cents),
+        count: list.length,
+        activeDays: Object.keys(days).length,
+        legs: list,
+    };
+}
+
+function yearSummary(legs, year) {
+    const prefix = String(year) + '-';
+    const list = legs.filter(function (leg) {
+        return (leg.date || '').indexOf(prefix) === 0;
+    });
+    let cents = 0;
+    const months = {};
+    const days = {};
+    const cities = {};
+    list.forEach(function (leg) {
+        cents += Number(leg.amountCents) || 0;
+        if (leg.date) {
+            const m = leg.date.slice(0, 7);
+            months[m] = (months[m] || 0) + (Number(leg.amountCents) || 0);
+            days[leg.date] = true;
+        }
+        const city = leg.toPlace || leg.city;
+        if (city) {
+            cities[city] = (cities[city] || 0) + (Number(leg.amountCents) || 0);
+        }
+    });
+
+    const monthList = [];
+    for (let m = 1; m <= 12; m += 1) {
+        const key = String(year) + '-' + (m < 10 ? '0' + m : String(m));
+        const value = months[key] || 0;
+        monthList.push({
+            key: key,
+            label: m + '月',
+            cents: value,
+            text: money.format(value),
+            hasData: value > 0,
+        });
+    }
+    let maxCents = 0;
+    monthList.forEach(function (item) {
+        if (item.cents > maxCents) {
+            maxCents = item.cents;
+        }
+    });
+    monthList.forEach(function (item) {
+        item.height = maxCents > 0 ? Math.max(4, Math.round((item.cents / maxCents) * 100)) : 4;
+    });
+
+    const cityList = Object.keys(cities).map(function (name) {
+        return { name: name, cents: cities[name], text: money.format(cities[name]) };
+    }).sort(function (a, b) {
+        return b.cents - a.cents;
+    }).slice(0, 6);
+
+    const avg = Object.keys(days).length > 0 ? Math.round(cents / Object.keys(days).length) : 0;
+
+    return {
+        year: year,
+        totalCents: cents,
+        totalText: money.format(cents),
+        count: list.length,
+        activeDays: Object.keys(days).length,
+        avgText: money.format(avg),
+        months: monthList,
+        cities: cityList,
+    };
+}
+
+module.exports = {
+    sortAsc,
+    sortDesc,
+    currentPlace,
+    tripStreak,
+    hotelEndDate,
+    hotelCoverDays,
+    spanOf,
+    pendingLegs,
+    recentRoutes,
+    pickRange,
+    inRange,
+    monthSummary,
+    yearSummary,
+};
+
+  };
+  defs["pages/period/period"] = function (module, exports, require) {
+const store = require("utils/store");
+const picker = require("utils/picker");
+const money = require("utils/money");
+const dateUtil = require("utils/date");
+const recurring = require("utils/recurring");
+
+const NEW_ID = '__new__';
+
+const PILL_TEXT = {
+    overdue: 'p-overdue',
+    due: 'p-due',
+    soon: 'p-soon',
+    ok: 'p-ok',
+    ended: 'p-ended',
+};
+
+function draftOf(bill) {
+    return {
+        id: bill.id || '',
+        isNew: !bill.id,
+        mode: bill.mode || 'recurring',
+        name: bill.name || '',
+        amount: bill.amountCents ? money.centsToInput(bill.amountCents) : '',
+        cycle: bill.cycle || 'month',
+        every: String(bill.every || 1),
+        startDate: bill.startDate || dateUtil.today(),
+        endDate: bill.endDate || '',
+    };
+}
+
+/** 一条账单 → 一行列表要显示的东西 */
+function decorate(bill, today) {
+    const status = recurring.billStatus(bill, today);
+    const amountCents = Number(bill.amountCents) || 0;
+    const view = {
+        id: bill.id,
+        name: bill.name || '未命名',
+        mode: bill.mode === 'upfront' ? 'upfront' : 'recurring',
+        statusKey: status.key,
+        statusClass: PILL_TEXT[status.key] || 'p-ok',
+        statusText: status.text,
+        amountText: amountCents > 0 ? money.format(amountCents) : '',
+        headline: '',
+        sub: '',
+    };
+    if (view.mode === 'upfront') {
+        const info = recurring.upfrontInfo(bill);
+        const share = recurring.upfrontMonthShare(bill, dateUtil.monthKeyOf(today));
+        view.headline = '租期 ' + dateUtil.dayLabel(bill.startDate) + ' → ' + dateUtil.dayLabel(bill.endDate)
+            + (info.days ? ' · ' + info.days + ' 天' : '');
+        view.sub = '日均 ¥' + info.dailyText + ' · 本月摊 ¥' + share.text;
+    } else {
+        view.headline = recurring.cycleText(bill.cycle, bill.every)
+            + ' · 下次 ' + (status.nextDate ? dateUtil.dayLabel(status.nextDate) : '—');
+        view.sub = bill.lastPaidDate ? '上次记 ' + dateUtil.dayLabel(bill.lastPaidDate) : '还没记过';
+    }
+    return view;
+}
+
+const PAGE = {
+    data: {
+        dp: picker.emptyState(),
+        groups: [],
+        openId: '',
+        draft: null,
+        confirmShow: false,
+        tipText: '',
+        monthlyText: '0.00',
+        emptyAll: true,
+        hasDue: false,
+    },
+
+    onShow() {
+        this.rebuild();
+    },
+
+    rebuild() {
+        const bills = store.billStore.list().data;
+        const today = dateUtil.today();
+        const views = bills.map(function (bill) {
+            return decorate(bill, today);
+        });
+
+        // 新建中的草稿也要占一行，否则点「添加」看不到表单
+        const openId = this.data.openId;
+        if (openId === NEW_ID && this.data.draft) {
+            views.push({
+                id: NEW_ID,
+                name: this.data.draft.name || '新账单',
+                mode: this.data.draft.mode,
+                statusKey: 'ok',
+                statusClass: 'p-ok',
+                statusText: '未保存',
+                amountText: '',
+                headline: '填好下面的信息再点保存',
+                sub: '',
+            });
+        }
+
+        let monthlyCents = 0;
+        let hasDue = false;
+        views.forEach(function (view) {
+            if (view.statusKey === 'due' || view.statusKey === 'overdue') {
+                hasDue = true;
+            }
+        });
+        bills.forEach(function (bill) {
+            if (bill.mode === 'upfront') {
+                monthlyCents += recurring.upfrontMonthShare(bill, dateUtil.monthKeyOf(today)).cents;
+            }
+        });
+
+        this.setData({
+            groups: [
+                {
+                    key: 'upfront',
+                    title: '一次性预付',
+                    rows: views.filter(function (view) {
+                        return view.mode === 'upfront';
+                    }),
+                    addText: '+ 添加房租',
+                    tip: '一次付清的一大笔，按天摊开看',
+                },
+                {
+                    key: 'recurring',
+                    title: '按周期',
+                    rows: views.filter(function (view) {
+                        return view.mode !== 'upfront';
+                    }),
+                    addText: '+ 添加账单',
+                    tip: '水电、物业，按周或按月记一次',
+                },
+            ],
+            emptyAll: views.length === 0,
+            hasDue: hasDue,
+            monthlyText: money.format(monthlyCents),
+        });
+    },
+
+    handleOpen(event) {
+        const id = event.currentTarget.dataset.id;
+        if (!id || id === NEW_ID) {
+            return;
+        }
+        if (this.data.openId === id) {
+            this.setData({ openId: '', draft: null, tipText: '' });
+            return;
+        }
+        const result = store.billStore.getById(id);
+        if (result.error) {
+            this.setData({ tipText: '找不到这条账单' });
+            return;
+        }
+        this.setData({ openId: id, draft: draftOf(result.data), tipText: '' });
+    },
+
+    handleNew(event) {
+        const mode = event.currentTarget.dataset.mode;
+        this.setData({
+            openId: NEW_ID,
+            draft: {
+                id: '',
+                isNew: true,
+                mode: mode,
+                name: '',
+                amount: '',
+                cycle: 'month',
+                every: '1',
+                startDate: dateUtil.today(),
+                endDate: mode === 'upfront' ? dateUtil.addMonths(dateUtil.today(), 12) : '',
+            },
+            tipText: '',
+        });
+        this.rebuild();
+    },
+
+    handleField(event) {
+        const field = event.currentTarget.dataset.field;
+        const draft = Object.assign({}, this.data.draft);
+        draft[field] = event.detail.value;
+        this.setData({ draft: draft });
+        if (field === 'name') {
+            this.rebuild();
+        }
+    },
+
+    handleCycle(event) {
+        const draft = Object.assign({}, this.data.draft);
+        draft.cycle = event.currentTarget.dataset.key;
+        this.setData({ draft: draft });
+    },
+
+    applyPicked(picked) {
+        const field = picked.field;
+        if (!field || !picked.value) {
+            return;
+        }
+        const draft = Object.assign({}, this.data.draft);
+        draft[field] = picked.value;
+        this.setData({ draft: draft });
+        this.rebuild();
+    },
+
+    handleClearDate(event) {
+        const field = event.currentTarget.dataset.field;
+        const draft = Object.assign({}, this.data.draft);
+        draft[field] = '';
+        this.setData({ draft: draft });
+    },
+
+    validate() {
+        const draft = this.data.draft;
+        if (!draft) {
+            return '没有可保存的内容';
+        }
+        const name = String(draft.name || '').trim();
+        if (!name) {
+            return '给这个账单起个名字，比如「电费」';
+        }
+        const amountCents = money.inputToCents(draft.amount);
+        if (amountCents <= 0) {
+            return '把金额填上';
+        }
+        if (!draft.startDate) {
+            return draft.mode === 'upfront' ? '填一下起租日' : '填一下首次交费日';
+        }
+        if (draft.mode === 'upfront') {
+            if (!draft.endDate) {
+                return '填一下到期日，才能算出每天摊多少';
+            }
+            if (draft.endDate <= draft.startDate) {
+                return '到期日要晚于起租日';
+            }
+        } else if (draft.endDate && draft.endDate < draft.startDate) {
+            return '结束日不能早于首次交费日';
+        }
+        return '';
+    },
+
+    handleSave() {
+        const draft = this.data.draft;
+        const error = this.validate();
+        if (error) {
+            this.setData({ tipText: error });
+            return;
+        }
+        const existing = draft.isNew ? null : store.billStore.getById(draft.id).data;
+        const now = Date.now();
+        const payload = {
+            id: draft.isNew ? store.genId('b_') : draft.id,
+            name: String(draft.name).trim(),
+            mode: draft.mode,
+            amountCents: money.inputToCents(draft.amount),
+            cycle: draft.mode === 'upfront' ? 'month' : draft.cycle,
+            every: draft.mode === 'upfront' ? 1 : Math.max(1, Number(draft.every) || 1),
+            anchor: draft.startDate,
+            startDate: draft.startDate,
+            endDate: draft.endDate || '',
+            category: 'housing',
+            lastPaidDate: existing ? (existing.lastPaidDate || '') : '',
+            updatedAt: now,
+        };
+        if (draft.isNew) {
+            payload.createdAt = now;
+        }
+        const result = draft.isNew
+            ? store.billStore.create(payload)
+            : store.billStore.update(payload.id, payload);
+        if (result.error) {
+            this.setData({ tipText: '保存失败，再试一次' });
+            return;
+        }
+        this.setData({ openId: '', draft: null, tipText: '已保存：' + payload.name });
+        this.rebuild();
+    },
+
+    handleAskRemove() {
+        if (!this.data.draft || this.data.draft.isNew) {
+            this.setData({ openId: '', draft: null });
+            return;
+        }
+        this.setData({ confirmShow: true });
+    },
+
+    cancelRemove() {
+        this.setData({ confirmShow: false });
+    },
+
+    doRemove() {
+        const draft = this.data.draft;
+        this.setData({ confirmShow: false });
+        if (!draft || !draft.id) {
+            return;
+        }
+        const result = store.billStore.remove(draft.id);
+        if (result.error) {
+            this.setData({ tipText: '删除失败，再试一次' });
+            return;
+        }
+        this.setData({ openId: '', draft: null, tipText: '已删除' });
+        this.rebuild();
+    },
+
+    /** 从账单直接去记一笔，名称和金额带过去，省得重打 */
+    handlePay() {
+        const draft = this.data.draft;
+        if (!draft) {
+            return;
+        }
+        if (draft.isNew) {
+            this.setData({ tipText: '先保存账单，再去记这一笔' });
+            return;
+        }
+        const query = [
+            'category=housing',
+            'note=' + encodeURIComponent(String(draft.name || '').trim()),
+            'amount=' + encodeURIComponent(String(draft.amount || '')),
+            'bill=' + encodeURIComponent(draft.id),
+        ].join('&');
+        wx.navigateTo({ url: '/pages/entry/entry?' + query });
+    },
+    /* 页内选择器：字面定义，避免依赖运行时混入 */
+    dpOpen(event) {
+        return picker.datePickerMethods.dpOpen.call(this, event);
+    },
+    dpShift(event) {
+        return picker.datePickerMethods.dpShift.call(this, event);
+    },
+    dpPick(event) {
+        return picker.datePickerMethods.dpPick.call(this, event);
+    },
+    dpPickToday(event) {
+        return picker.datePickerMethods.dpPickToday.call(this, event);
+    },
+    dpClose(event) {
+        return picker.datePickerMethods.dpClose.call(this, event);
+    },
+    dpNoop(event) {
+        return picker.datePickerMethods.dpNoop.call(this, event);
+    },
+
+};
+
+Page(PAGE);
+
+  };
+  defs["pages/report/report"] = function (module, exports, require) {
+const store = require("utils/store");
+const ledger = require("utils/ledger");
+const expenseUtil = require("utils/expense");
+const dateUtil = require("utils/date");
+const money = require("utils/money");
+const paging = require("utils/paging");
+
+const W = paging.PAGE_W;
+const H = paging.PAGE_H;
+const ROW_H = paging.ROW_H;
+const HEAD_H = paging.HEAD_H;
+const TABLE_TOP = paging.TABLE_TOP;
+const PAD = 60;
+const LEFT = PAD;
+const RIGHT = W - PAD;
+// 690rpx 宽 → A4 高的显示尺寸
+const CANVAS_RPX_H = Math.round((690 * H) / W);
+
+function fitText(ctx, text, maxWidth) {
+    if (ctx.measureText(text).width <= maxWidth) {
+        return text;
+    }
+    let cut = text;
+    while (cut.length > 1 && ctx.measureText(cut + '…').width > maxWidth) {
+        cut = cut.slice(0, -1);
+    }
+    return cut + '…';
+}
+
+Page({
+    data: {
+        reportId: '',
+        viewState: 'loading',
+        canvasHeightRpx: CANVAS_RPX_H,
+        pageIndex: 0,
+        pageTotal: 1,
+        status: 'draft',
+        statusText: '待提交',
+        statusTone: 'wait',
+        totalText: '0.00',
+        upperText: '零元整',
+        countText: '0 笔',
+        rangeText: '',
+        exporting: false,
+        imagePaths: [],
+        confirmShow: false,
+        authShow: false,
+    },
+
+    onLoad(options) {
+        if (!options || !options.id) {
+            this.setData({ viewState: 'error' });
+            return;
+        }
+        this.setData({ reportId: options.id });
+        this.load();
+    },
+
+    onUnload() {
+        this.canvasNode = null;
+    },
+
+    load() {
+        const reportResult = store.reportStore.getById(this.data.reportId);
+        if (reportResult.error || !reportResult.data) {
+            this.setData({ viewState: 'error' });
+            return;
+        }
+        const report = reportResult.data;
+        const allLegs = store.legStore.list().data;
+        const ids = report.legIds || [];
+        const legs = ledger.sortAsc(allLegs.filter(function (leg) {
+            return ids.indexOf(leg.id) >= 0;
+        }));
+        const sum = expenseUtil.summarize(legs);
+        const settings = store.getSettings();
+        const status = store.statusOf(report.status);
+
+        const rows = legs.map(function (leg) {
+            const view = expenseUtil.decorate(leg);
+            const desc = view.subtitle ? view.title + '　' + view.subtitle : view.title;
+            return {
+                // 住宿跨天不在这里堆日期（列窄会压到类别列），退房日已写在描述里
+                date: view.dayText,
+                category: view.categoryName,
+                desc: desc,
+                amount: view.amountText,
+                tone: view.tone,
+            };
+        });
+
+        const pages = paging.buildPages(rows, sum.totalCents);
+
+        this.doc = {
+            pages: pages,
+            subjects: paging.subjectSummary(legs),
+            ownerText: settings.ownerName || '　',
+            deptText: settings.department || '　',
+            rangeText: (report.from || '') + '  至  ' + (report.to || ''),
+            daysText: dateUtil.dayCount(report.from, report.to) + ' 天',
+            totalText: sum.totalText,
+            upperText: sum.upperText,
+            countText: sum.count + ' 笔',
+            photoText: sum.photoCount + ' 张',
+            noText: 'NO. ' + String(report.createdAt || Date.now()).slice(-8),
+        };
+
+        this.setData({
+            viewState: 'ready',
+            pageIndex: 0,
+            pageTotal: pages.length || 1,
+            status: report.status,
+            statusText: status.text,
+            statusTone: status.tone,
+            totalText: sum.totalText,
+            upperText: sum.upperText,
+            countText: sum.count + ' 笔',
+            rangeText: dateUtil.dayLabel(report.from) + ' — ' + dateUtil.dayLabel(report.to),
+        }, () => {
+            const self = this;
+            setTimeout(function () {
+                self.render();
+            }, 120);
+        });
+    },
+
+    render() {
+        const self = this;
+        wx.createSelectorQuery().select('#reportCanvas').fields({ node: true, size: true }).exec(function (res) {
+            if (!res || !res[0] || !res[0].node) {
+                return;
+            }
+            const canvas = res[0].node;
+            // 页高固定为 A4 比例，翻页只重绘不重设尺寸，导出才稳定
+            canvas.width = W;
+            canvas.height = H;
+            self.canvasNode = canvas;
+            self.paintCurrent();
+        });
+    },
+
+    paintCurrent() {
+        if (!this.canvasNode || !this.doc) {
+            return;
+        }
+        const ctx = this.canvasNode.getContext('2d');
+        const page = this.doc.pages[this.data.pageIndex] || this.doc.pages[0];
+        if (!page) {
+            return;
+        }
+        this.paint(ctx, this.doc, page);
+    },
+
+    /** 画一页。页高固定，续页重复报销人与标题，散页了也认得出是谁的 */
+    paint(ctx, doc, page) {
+        ctx.clearRect(0, 0, W, H);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, W, H);
+
+        // ---- 单号 ----
+        ctx.fillStyle = '#8e8e93';
+        ctx.font = '20px sans-serif';
+        ctx.textAlign = 'right';
+        ctx.fillText(doc.noText, RIGHT, 56);
+
+        // ---- 标题 ----
+        ctx.fillStyle = '#1c1c1e';
+        ctx.font = 'bold 44px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('差 旅 费 报 销 单', W / 2, 100);
+        ctx.fillRect(LEFT, 122, RIGHT - LEFT, 3);
+        ctx.fillRect(LEFT, 130, RIGHT - LEFT, 1);
+
+        // ---- 信息区 ----
+        ctx.textAlign = 'left';
+        ctx.font = '24px sans-serif';
+        const labelW = 110;
+        const colA = LEFT;
+        const colB = 560;
+
+        function pair(x, y, label, value) {
+            ctx.fillStyle = '#8e8e93';
+            ctx.fillText(label, x, y);
+            ctx.fillStyle = '#1c1c1e';
+            ctx.fillText(fitText(ctx, value, RIGHT - (x + labelW - 24)), x + labelW - 24, y);
+        }
+
+        pair(colA, 186, '报销人', doc.ownerText);
+        pair(colB, 186, '部门', doc.deptText);
+        if (page.isFirst) {
+            pair(colA, 232, '出差日期', doc.rangeText);
+            pair(colB, 232, '天数', doc.daysText);
+        } else {
+            ctx.fillStyle = '#8e8e93';
+            ctx.fillText('（续上页）', colA, 232);
+            pair(colB, 232, '出差日期', doc.rangeText);
+        }
+
+        ctx.fillStyle = '#e5e5ea';
+        ctx.fillRect(LEFT, 258, RIGHT - LEFT, 2);
+
+        // ---- 表头 ----
+        const colDate = LEFT + 6;
+        const colCat = LEFT + 140;
+        const colDesc = LEFT + 280;
+        const colAmtRight = RIGHT - 10;
+
+        ctx.fillStyle = '#f2f2f7';
+        ctx.fillRect(LEFT, TABLE_TOP, RIGHT - LEFT, HEAD_H);
+
+        ctx.fillStyle = '#6e6e73';
+        ctx.font = 'bold 24px sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText('日期', colDate, TABLE_TOP + 37);
+        ctx.fillText('类别', colCat, TABLE_TOP + 37);
+        ctx.fillText('行程 / 事项', colDesc, TABLE_TOP + 37);
+        ctx.textAlign = 'right';
+        ctx.fillText('金额 (元)', colAmtRight, TABLE_TOP + 37);
+
+        ctx.fillStyle = '#e5e5ea';
+        ctx.fillRect(LEFT, TABLE_TOP + HEAD_H, RIGHT - LEFT, 2);
+
+        // ---- 明细 ----
+        let y = TABLE_TOP + HEAD_H;
+        ctx.textAlign = 'left';
+        page.rows.forEach(function (row, index) {
+            const top = y + index * ROW_H;
+            if (index % 2 === 1) {
+                ctx.fillStyle = '#fafafa';
+                ctx.fillRect(LEFT, top, RIGHT - LEFT, ROW_H);
+            }
+            const base = top + 36;
+            ctx.fillStyle = '#3a3a3c';
+            ctx.font = '23px sans-serif';
+            ctx.fillText(row.date, colDate, base);
+            ctx.fillText(row.category, colCat, base);
+            ctx.fillStyle = '#1c1c1e';
+            const desc = fitText(ctx, row.desc, colAmtRight - colDesc - 150);
+            ctx.fillText(desc, colDesc, base);
+            ctx.textAlign = 'right';
+            ctx.fillStyle = '#1c1c1e';
+            ctx.fillText(row.amount, colAmtRight, base);
+            ctx.textAlign = 'left';
+
+            ctx.fillStyle = '#f2f2f7';
+            ctx.fillRect(LEFT, top + ROW_H - 1, RIGHT - LEFT, 1);
+        });
+
+        y = y + page.rows.length * ROW_H;
+
+        // ---- 竖线 ----
+        ctx.fillStyle = '#e5e5ea';
+        ctx.fillRect(LEFT + 130, TABLE_TOP, 1, y - TABLE_TOP);
+        ctx.fillRect(LEFT + 270, TABLE_TOP, 1, y - TABLE_TOP);
+        ctx.fillRect(RIGHT - 140, TABLE_TOP, 1, y - TABLE_TOP);
+
+        if (page.isLast) {
+            this.paintTotals(ctx, doc, y, colAmtRight);
+        } else {
+            ctx.fillStyle = '#c7c7cc';
+            ctx.font = '22px sans-serif';
+            ctx.textAlign = 'left';
+            ctx.fillText('（接下页）', LEFT + 4, y + 34);
+        }
+
+        // ---- 页码 ----
+        ctx.fillStyle = '#c7c7cc';
+        ctx.font = '19px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('第 ' + (page.index + 1) + ' 页 / 共 ' + page.total + ' 页', W / 2, H - 34);
+    },
+
+    /** 合计 + 分项小计 + 附件 + 签字，只画在末页 */
+    paintTotals(ctx, doc, y, colAmtRight) {
+        const sumTop = y + 22;
+        ctx.fillStyle = '#f2f2f7';
+        ctx.fillRect(LEFT, sumTop, RIGHT - LEFT, 62);
+
+        ctx.fillStyle = '#6e6e73';
+        ctx.font = '26px sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText('合计（大写）', LEFT + 16, sumTop + 41);
+
+        ctx.fillStyle = '#1c1c1e';
+        ctx.font = '24px sans-serif';
+        ctx.fillText(fitText(ctx, doc.upperText, 400), LEFT + 210, sumTop + 41);
+
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#000000';
+        ctx.font = 'bold 34px sans-serif';
+        ctx.fillText('¥' + doc.totalText, colAmtRight, sumTop + 43);
+
+        // 分项小计：财务按科目审，零金额也列出来
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#8e8e93';
+        ctx.font = '22px sans-serif';
+        ctx.fillText('分项小计', LEFT + 4, sumTop + 90);
+
+        let sy = sumTop + 98;
+        doc.subjects.forEach(function (item) {
+            ctx.textAlign = 'left';
+            ctx.fillStyle = item.empty ? '#c7c7cc' : '#6e6e73';
+            ctx.font = '24px sans-serif';
+            ctx.fillText(item.name, LEFT + 4, sy + 24);
+
+            ctx.textAlign = 'right';
+            ctx.fillStyle = item.empty ? '#c7c7cc' : '#1c1c1e';
+            ctx.fillText(item.empty ? '—' : item.amountText, colAmtRight, sy + 24);
+            sy += 34;
+        });
+
+        // 附件说明
+        const noteY = sy + 22;
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#8e8e93';
+        ctx.font = '22px sans-serif';
+        ctx.fillText('共 ' + doc.countText + ' · 附发票 ' + doc.photoText, LEFT + 4, noteY);
+
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#c7c7cc';
+        ctx.font = '19px sans-serif';
+        ctx.fillText('本单由「差旅流水单」生成 · 明细与附件均留档', RIGHT, noteY);
+
+        // 签字区
+        const signTop = noteY + 26;
+        ctx.fillStyle = '#e5e5ea';
+        ctx.fillRect(LEFT, signTop, RIGHT - LEFT, 2);
+
+        const signY = signTop + 62;
+        const third = (RIGHT - LEFT) / 3;
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#6e6e73';
+        ctx.font = '23px sans-serif';
+        ctx.fillText('报销人签字：', LEFT + 4, signY);
+        ctx.fillText('部门审核：', LEFT + third + 10, signY);
+        ctx.fillText('财务审批：', LEFT + third * 2 + 10, signY);
+
+        ctx.fillStyle = '#d1d1d6';
+        ctx.fillRect(LEFT + 130, signY + 8, third - 150, 2);
+        ctx.fillRect(LEFT + third + 120, signY + 8, third - 150, 2);
+        ctx.fillRect(LEFT + third * 2 + 120, signY + 8, third - 150, 2);
+    },
+
+    handlePrevPage() {
+        const index = this.data.pageIndex;
+        if (index <= 0) {
+            return;
+        }
+        // setData 之后 this.data 已经同步更新，画布直接重绘，不用等视图
+        this.setData({ pageIndex: index - 1 });
+        this.paintCurrent();
+    },
+
+    handleNextPage() {
+        const index = this.data.pageIndex;
+        if (index >= this.data.pageTotal - 1) {
+            return;
+        }
+        this.setData({ pageIndex: index + 1 });
+        this.paintCurrent();
+    },
+
+    /** 逐页画 + 逐页导出：一页就是一张 A4，存相册后直接打印 */
+    exportImages(thenSave) {
+        const self = this;
+        if (!this.canvasNode || !this.doc) {
+            wx.showToast({ title: '单据还没画好', icon: 'none' });
+            return;
+        }
+        const pages = this.doc.pages;
+        this.setData({ exporting: true });
+        const paths = [];
+        let cursor = 0;
+
+        function next() {
+            if (cursor >= pages.length) {
+                self.setData({ exporting: false, imagePaths: paths });
+                self.paintCurrent();
+                if (thenSave) {
+                    self.saveAll(paths);
+                } else {
+                    wx.previewImage({ urls: paths });
+                }
+                return;
+            }
+            const ctx = self.canvasNode.getContext('2d');
+            self.paint(ctx, self.doc, pages[cursor]);
+            setTimeout(function () {
+                wx.canvasToTempFilePath({
+                    canvas: self.canvasNode,
+                    x: 0,
+                    y: 0,
+                    width: W,
+                    height: H,
+                    destWidth: W,
+                    destHeight: H,
+                    fileType: 'jpg',
+                    quality: 0.92,
+                    success(res) {
+                        paths.push(res.tempFilePath);
+                        cursor += 1;
+                        next();
+                    },
+                    fail() {
+                        self.setData({ exporting: false, imagePaths: paths });
+                        self.paintCurrent();
+                        wx.showToast({ title: '导出中断', icon: 'none' });
+                    },
+                });
+            }, 60);
+        }
+
+        next();
+    },
+
+    saveAll(paths) {
+        const self = this;
+        if (!paths || !paths.length) {
+            return;
+        }
+        let cursor = 0;
+        let saved = 0;
+
+        function step() {
+            if (cursor >= paths.length) {
+                wx.showToast({ title: '已存 ' + saved + ' 张', icon: 'success' });
+                return;
+            }
+            wx.saveImageToPhotosAlbum({
+                filePath: paths[cursor],
+                success() {
+                    saved += 1;
+                    cursor += 1;
+                    step();
+                },
+                fail(err) {
+                    if (String(err.errMsg).indexOf('auth') >= 0) {
+                        self.setData({ authShow: true });
+                        return;
+                    }
+                    wx.showToast({ title: '保存失败', icon: 'none' });
+                },
+            });
+        }
+
+        step();
+    },
+
+    exportImage() {
+        this.exportImages(false);
+    },
+
+    saveToAlbum() {
+        this.exportImages(true);
+    },
+
+    handleOpenSetting() {
+        this.setData({ authShow: false });
+        wx.openSetting();
+    },
+
+    cancelAuth() {
+        this.setData({ authShow: false });
+    },
+
+    handleCopyText() {
+        const doc = this.doc;
+        if (!doc) {
+            return;
+        }
+        const lines = [
+            '差旅费报销单',
+            '报销人：' + doc.ownerText + '　部门：' + doc.deptText,
+            '出差日期：' + doc.rangeText + '（' + doc.daysText + '）',
+            '------------------------------',
+        ];
+        doc.pages.forEach(function (page) {
+            page.rows.forEach(function (row) {
+                lines.push(row.date + ' ' + row.category + ' ' + row.desc + '   ¥' + row.amount);
+            });
+        });
+        lines.push('------------------------------');
+        lines.push('分项小计：');
+        doc.subjects.forEach(function (item) {
+            if (!item.empty) {
+                lines.push('  ' + item.name + '　¥' + item.amountText + '（' + item.count + ' 笔）');
+            }
+        });
+        lines.push('合计：¥' + doc.totalText + '（' + doc.upperText + '）');
+        lines.push('共 ' + doc.countText + '，附发票 ' + doc.photoText);
+        wx.setClipboardData({
+            data: lines.join('\n'),
+            success() {
+                wx.showToast({ title: '明细已复制', icon: 'success' });
+            },
+        });
+    },
+
+    handleAdvanceStatus() {
+        const current = this.data.status;
+        let next = 'submitted';
+        if (current === 'submitted') {
+            next = 'settled';
+        } else if (current === 'settled') {
+            next = 'settled';
+        }
+        const labels = { submitted: '已提交', settled: '已到账' };
+        if (current === 'settled') {
+            wx.showToast({ title: '这张单已经到账了', icon: 'none' });
+            return;
+        }
+        const result = store.reportStore.update(this.data.reportId, { status: next });
+        if (result.error) {
+            wx.showToast({ title: '更新失败', icon: 'none' });
+            return;
+        }
+        const status = store.statusOf(next);
+        this.setData({
+            status: next,
+            statusText: status.text,
+            statusTone: status.tone,
+        });
+        wx.showToast({ title: '已标记' + labels[next], icon: 'success' });
+    },
+
+    handleRemove() {
+        this.setData({ confirmShow: true });
+    },
+
+    cancelRemove() {
+        this.setData({ confirmShow: false });
+    },
+
+    doRemove() {
+        this.setData({ confirmShow: false });
+        const result = store.reportStore.remove(this.data.reportId);
+        if (result.error) {
+            this.setData({ viewState: 'error' });
+            return;
+        }
+        wx.showToast({ title: '已撤销', icon: 'success', duration: 800 });
+        setTimeout(function () {
+            wx.navigateBack();
+        }, 400);
+    },
+
+    onShareAppMessage() {
+        return {
+            title: '差旅费报销单 ¥' + this.data.totalText,
+            path: '/pages/index/index',
+        };
+    },
+});
+
+  };
+  defs["utils/paging"] = function (module, exports, require) {
+/**
+ * 报销单版式：财务科目小计 + A4 分页。
+ *
+ * 为什么要分科目：财务不是按「打车/高铁」审的，是按科目审——
+ * 城市间交通费、住宿费、市内交通费、伙食补助费、其他。
+ * 一张单子只有一行总数，财务得自己拿计算器重算一遍，那就等于没做。
+ *
+ * 为什么要分页：60 笔记录画一张 4000px 的长图，存相册再打印会糊、
+ * 也会被 A4 截断。一页 A4 比例（1080 × 1528，即 210:297）装得下的行数是有限的。
+ */
+
+const money = require("utils/money");
+
+// 画布按 A4 300dpi 取整：1080 × (297/210) ≈ 1528
+const PAGE_W = 1080;
+const PAGE_H = 1528;
+
+const ROW_H = 54;
+const HEAD_H = 56;
+const TABLE_TOP = 300;
+
+// 中间页能放的行数（表头之后到页脚）
+const MID_ROWS = 19;
+// 末页行数上限：底下还要塞合计、分项小计、附件说明、三个签字位
+const LAST_ROWS = 13;
+
+/** 财务科目。餐饮不算伙食补助（那是补贴），归到「其他」里更稳妥 */
+const SUBJECTS = [
+    { key: 'transport', name: '城市间交通费', cats: ['train', 'flight'] },
+    { key: 'hotel', name: '住宿费', cats: ['hotel', 'housing'] },
+    { key: 'city', name: '市内交通费', cats: ['taxi'] },
+    { key: 'meal', name: '伙食补助费', cats: ['subsidy'] },
+    { key: 'other', name: '其　他', cats: ['meal', 'other'] },
+];
+
+/** 类别 → 科目；没登记的类别兜到「其他」，宁可归错也不能漏计 */
+function subjectKeyOf(category) {
+    for (let i = 0; i < SUBJECTS.length; i += 1) {
+        if (SUBJECTS[i].cats.indexOf(category) >= 0) {
+            return SUBJECTS[i].key;
+        }
+    }
+    return 'other';
+}
+
+/**
+ * 按科目汇总。
+ * 零金额的科目也返回（empty: true），财务能确认「确实没有这一项」，
+ * 比直接不显示更让人放心。
+ */
+function subjectSummary(legs) {
+    const bucket = {};
+    SUBJECTS.forEach(function (subject) {
+        bucket[subject.key] = { cents: 0, count: 0 };
+    });
+    (legs || []).forEach(function (leg) {
+        const key = subjectKeyOf(leg.category);
+        bucket[key].cents += Number(leg.amountCents) || 0;
+        bucket[key].count += 1;
+    });
+    return SUBJECTS.map(function (subject) {
+        const item = bucket[subject.key];
+        return {
+            key: subject.key,
+            name: subject.name,
+            cents: item.cents,
+            count: item.count,
+            amountText: money.format(item.cents),
+            empty: item.cents === 0,
+        };
+    });
+}
+
+/**
+ * 每页放几行。
+ * 末页至少要装 LAST_ROWS 行，否则合计区会被挤掉；
+ * 顺手避免出现「第 1 页 1 行、第 2 页 13 行」这种难看的切法。
+ */
+function pageSizes(total) {
+    const n = Math.max(0, Math.floor(Number(total) || 0));
+    if (n === 0) {
+        return [];
+    }
+    if (n <= LAST_ROWS) {
+        return [n];
+    }
+    const sizes = [];
+    let rest = n;
+    while (rest > LAST_ROWS) {
+        let take = Math.min(MID_ROWS, rest - LAST_ROWS);
+        if (take < 5) {
+            take = Math.min(5, rest - 1);
+        }
+        sizes.push(take);
+        rest -= take;
+    }
+    if (rest > 0) {
+        sizes.push(rest);
+    }
+    return sizes;
+}
+
+function chunkRows(rows, sizes) {
+    const out = [];
+    let cursor = 0;
+    (sizes || []).forEach(function (size) {
+        out.push((rows || []).slice(cursor, cursor + size));
+        cursor += size;
+    });
+    return out;
+}
+
+/** 算整张单据的页结构，report 页只负责画 */
+function buildPages(rows, totalCents) {
+    const sizes = pageSizes((rows || []).length);
+    const chunks = chunkRows(rows, sizes);
+    const total = chunks.length;
+    return chunks.map(function (chunk, index) {
+        return {
+            rows: chunk,
+            index: index,
+            total: total,
+            isLast: index === total - 1,
+            isFirst: index === 0,
+            height: PAGE_H,
+            // 上一页带过来的行数，给「续上页」提示用
+            offset: chunk.length && index > 0 ? sizes.slice(0, index).reduce(function (a, b) { return a + b; }, 0) : 0,
+        };
+    });
+}
+
+module.exports = {
+    PAGE_W,
+    PAGE_H,
+    ROW_H,
+    HEAD_H,
+    TABLE_TOP,
+    MID_ROWS,
+    LAST_ROWS,
+    SUBJECTS,
+    subjectKeyOf,
+    subjectSummary,
+    pageSizes,
+    chunkRows,
+    buildPages,
+};
+
+  };
+  defs["pages/reports/reports"] = function (module, exports, require) {
+const store = require("utils/store");
+const picker = require("utils/picker");
+const ledger = require("utils/ledger");
+const expenseUtil = require("utils/expense");
+const dateUtil = require("utils/date");
+const money = require("utils/money");
+
+/** 模块级函数：放进 Page 里再在 map 回调里用 this 调，this 不是页面实例 */
+function formatCreated(stamp) {
+    if (!stamp) {
+        return '';
+    }
+    const date = new Date(stamp);
+    return (date.getMonth() + 1) + '/' + date.getDate() + ' 生成';
+}
+
+const PAGE = {
+    data: {
+        dp: picker.emptyState(),
+        viewState: 'loading',
+        pending: { totalText: '0.00', count: 0 },
+        pendingDays: 0,
+        reports: [],
+        showComposer: false,
+        from: '',
+        to: '',
+        fromDisplay: '',
+        toDisplay: '',
+        preview: { count: 0, totalText: '0.00', upperText: '零元整', ready: false },
+    },
+
+    onShow() {
+        this.load();
+    },
+
+    onPullDownRefresh() {
+        this.load();
+        wx.stopPullDownRefresh();
+    },
+
+    load() {
+        const legs = store.legStore.list().data;
+        const reportList = store.reportStore.list().data;
+        const pending = ledger.pendingLegs(legs, reportList);
+        const pendingSum = expenseUtil.summarize(pending);
+        const days = {};
+        pending.forEach(function (leg) {
+            if (leg.date) {
+                days[leg.date] = true;
+            }
+        });
+
+        const reports = reportList.slice().sort(function (a, b) {
+            return (b.createdAt || 0) - (a.createdAt || 0);
+        }).map(function (report) {
+            const status = store.statusOf(report.status);
+            return {
+                id: report.id,
+                title: report.title || '差旅费报销',
+                rangeText: (report.from ? dateUtil.dayLabel(report.from) : '—') + ' 至 ' + (report.to ? dateUtil.dayLabel(report.to) : '—'),
+                status: report.status,
+                statusText: status.text,
+                statusTone: status.tone,
+                totalText: money.format(report.totalCents),
+                countText: (report.legIds ? report.legIds.length : 0) + ' 笔',
+                createdText: formatCreated(report.createdAt),
+            };
+        });
+
+        this.setData({
+            viewState: 'ready',
+            pending: { totalText: pendingSum.totalText, count: pendingSum.count },
+            pendingDays: Object.keys(days).length,
+            reports: reports,
+        });
+    },
+
+    handleOpenComposer() {
+        const legs = store.legStore.list().data;
+        const reportList = store.reportStore.list().data;
+        const pending = ledger.pendingLegs(legs, reportList);
+        if (!pending.length) {
+            wx.showToast({ title: '没有待报销的记录了', icon: 'none' });
+            return;
+        }
+        const dates = pending.map(function (leg) {
+            return leg.date;
+        }).filter(Boolean).sort();
+        const from = dates[0] || dateUtil.today();
+        const to = dates[dates.length - 1] || dateUtil.today();
+        this.setData({
+            showComposer: true,
+            from: from,
+            to: to,
+            fromDisplay: from,
+            toDisplay: to,
+        });
+        this.refreshPreview();
+    },
+
+    handleCloseComposer() {
+        this.setData({ showComposer: false });
+    },
+
+    applyPicked(picked) {
+        const field = picked.field;
+        if (field !== 'from' && field !== 'to') {
+            return;
+        }
+        const patch = {};
+        patch[field] = picked.value;
+        patch[field + 'Display'] = picked.value;
+        this.setData(patch);
+        this.refreshPreview();
+    },
+
+    refreshPreview() {
+        const legs = store.legStore.list().data;
+        const reportList = store.reportStore.list().data;
+        const pending = ledger.pendingLegs(legs, reportList);
+        const from = this.data.from;
+        const to = this.data.to;
+        const picked = ledger.pickRange(pending, from, to);
+        const sum = expenseUtil.summarize(picked);
+        // 住宿是「一张票管一段」，跨出所选区间的会整笔带进来，得说清楚
+        let crossCount = 0;
+        picked.forEach(function (leg) {
+            const span = ledger.spanOf(leg);
+            if (span && ((from && span.start < from) || (to && span.end > to))) {
+                crossCount += 1;
+            }
+        });
+        this.setData({
+            preview: {
+                count: sum.count,
+                totalText: sum.totalText,
+                upperText: sum.upperText,
+                ready: sum.count > 0,
+                crossText: crossCount > 0
+                    ? '含 ' + crossCount + ' 笔日期跨出所选区间，按整笔金额计入'
+                    : '',
+            },
+        });
+    },
+
+    handleCreate() {
+        const data = this.data;
+        const legs = store.legStore.list().data;
+        const reportList = store.reportStore.list().data;
+        const pending = ledger.pendingLegs(legs, reportList);
+        const picked = ledger.pickRange(pending, data.from, data.to);
+        if (!picked.length) {
+            wx.showToast({ title: '这段时间没有可报的记录', icon: 'none' });
+            return;
+        }
+        const sum = expenseUtil.summarize(picked);
+        const report = {
+            id: store.genId('r_'),
+            from: data.from,
+            to: data.to,
+            title: dateUtil.dayLabel(data.from) + ' — ' + dateUtil.dayLabel(data.to) + ' 差旅费',
+            legIds: picked.map(function (leg) {
+                return leg.id;
+            }),
+            totalCents: sum.totalCents,
+            status: 'draft',
+            createdAt: Date.now(),
+        };
+        const result = store.reportStore.create(report);
+        if (result.error) {
+            wx.showToast({ title: '生成失败，请重试', icon: 'none' });
+            return;
+        }
+        this.setData({ showComposer: false });
+        wx.navigateTo({ url: '/pages/report/report?id=' + report.id });
+    },
+
+    handleOpenReport(event) {
+        const id = event.currentTarget.dataset.id;
+        if (!id) {
+            return;
+        }
+        wx.navigateTo({ url: '/pages/report/report?id=' + id });
+    },
+    /* 页内选择器：字面定义，避免依赖运行时混入 */
+    dpOpen(event) {
+        return picker.datePickerMethods.dpOpen.call(this, event);
+    },
+    dpShift(event) {
+        return picker.datePickerMethods.dpShift.call(this, event);
+    },
+    dpPick(event) {
+        return picker.datePickerMethods.dpPick.call(this, event);
+    },
+    dpPickToday(event) {
+        return picker.datePickerMethods.dpPickToday.call(this, event);
+    },
+    dpClose(event) {
+        return picker.datePickerMethods.dpClose.call(this, event);
+    },
+    dpNoop(event) {
+        return picker.datePickerMethods.dpNoop.call(this, event);
+    },
+
+};
+
+Page(PAGE);
+
+  };
+  defs["pages/entry/entry"] = function (module, exports, require) {
+const store = require("utils/store");
+const picker = require("utils/picker");
+const money = require("utils/money");
+const dateUtil = require("utils/date");
+const ledger = require("utils/ledger");
+
+const CATEGORIES = store.CATEGORIES;
+const ROUTE_KEYS = ['taxi', 'train', 'flight'];
+
+function idOf() {
+    return store.genId('l_');
+}
+
+const PAGE = {
+    data: {
+        dp: picker.emptyState(),
+        isEdit: false,
+        id: '',
+        categories: CATEGORIES,
+        category: 'taxi',
+        isRoute: true,
+        isHotel: false,
+        isSubsidy: false,
+        isSimple: false,
+
+        date: '',
+        dateDisplay: '',
+        weekdayText: '',
+
+        fromPlace: '',
+        toPlace: '',
+        vehicleNo: '',
+        fromPlaceholder: '如 郑州东站',
+        toPlacePlaceholder: '如 渭南中心医院',
+
+        city: '',
+        cityPlaceholder: '如 渭南',
+
+        hotelName: '',
+        nights: '1',
+        unitPrice: '',
+        endDate: '',
+        endDateDisplay: '',
+        endWeekdayText: '',
+        spanHint: '',
+
+        days: '1',
+        perDay: '',
+
+        amount: '',
+        autoHint: '',
+        note: '',
+        notePlaceholder: '备注（可选）',
+        invoiceNo: '',
+        photos: [],
+        billId: '',
+
+        currentPlace: '',
+        saving: false,
+        confirmShow: false,
+        errorText: '',
+    },
+
+    onLoad(options) {
+        const settings = store.getSettings();
+        const legs = store.legStore.list().data;
+        const place = ledger.currentPlace(legs);
+        const currentPlace = place ? place.place : '';
+
+        const today = dateUtil.today();
+        const patch = {
+            perDay: money.centsToInput(settings.subsidyPerDayCents),
+            date: today,
+            dateDisplay: today,
+            weekdayText: dateUtil.weekday(today),
+            city: currentPlace,
+            currentPlace: currentPlace,
+        };
+
+        const streak = ledger.tripStreak(legs);
+        if (streak.active && streak.days > 0) {
+            patch.days = String(streak.days);
+        }
+
+        // 从周期费用页点「记一笔」过来：名称、金额、账单 id 一起带过来
+        const params = options || {};
+        if (params.note) {
+            patch.note = decodeURIComponent(params.note);
+        }
+        if (params.amount) {
+            patch.amount = decodeURIComponent(params.amount);
+        }
+        if (params.bill) {
+            patch.billId = params.bill;
+        }
+
+        this.setData(patch);
+
+        if (params.id) {
+            this.fillFromExisting(params.id);
+            return;
+        }
+
+        const initialCategory = params.category ? params.category : 'taxi';
+        this.applyCategory(initialCategory, true);
+        this.recalc();
+    },
+
+    fillFromExisting(id) {
+        const result = store.legStore.getById(id);
+        if (result.error || !result.data) {
+            wx.showToast({ title: '记录不存在', icon: 'none' });
+            setTimeout(function () {
+                wx.navigateBack();
+            }, 800);
+            return;
+        }
+        const leg = result.data;
+        const settings = store.getSettings();
+        const photos = store.getPhotos(leg.id).map(function (src, index) {
+            return { id: 'p' + index, src: src };
+        });
+
+        this.setData({
+            isEdit: true,
+            id: leg.id,
+            date: leg.date || dateUtil.today(),
+            dateDisplay: leg.date || dateUtil.today(),
+            weekdayText: dateUtil.weekday(leg.date),
+            fromPlace: leg.fromPlace || '',
+            toPlace: leg.toPlace || '',
+            vehicleNo: leg.vehicleNo || '',
+            city: leg.city || '',
+            hotelName: leg.hotelName || '',
+            nights: leg.nights ? String(leg.nights) : '1',
+            unitPrice: leg.unitPriceCents ? money.centsToInput(leg.unitPriceCents) : '',
+            days: leg.days ? String(leg.days) : '1',
+            perDay: leg.perDayCents
+                ? money.centsToInput(leg.perDayCents)
+                : money.centsToInput(settings.subsidyPerDayCents),
+            amount: money.centsToInput(leg.amountCents),
+            note: leg.note || '',
+            invoiceNo: leg.invoiceNo || '',
+            photos: photos,
+        });
+        this.applyCategory(leg.category, true);
+        this.recalc();
+    },
+
+    applyCategory(key, silent) {
+        const isRoute = ROUTE_KEYS.indexOf(key) >= 0;
+        const isHotel = key === 'hotel';
+        const isSubsidy = key === 'subsidy';
+        const isSimple = key === 'meal' || key === 'other' || key === 'housing';
+        let fromPlaceholder = '如 郑州东站';
+        let toPlacePlaceholder = '如 渭南中心医院';
+        if (key === 'taxi') {
+            fromPlaceholder = this.data.currentPlace ? '默认 ' + this.data.currentPlace : '如 渭南站';
+            toPlacePlaceholder = '如 中心医院';
+        } else if (key === 'train') {
+            fromPlaceholder = this.data.currentPlace ? '默认 ' + this.data.currentPlace : '如 郑州东';
+            toPlacePlaceholder = '如 渭南';
+        } else if (key === 'flight') {
+            fromPlaceholder = '如 郑州';
+            toPlacePlaceholder = '如 西安';
+        }
+        let notePlaceholder = '备注（可选）';
+        if (key === 'meal') {
+            notePlaceholder = '吃了什么（如：晚饭 面）';
+        } else if (key === 'other') {
+            notePlaceholder = '这笔是什么（如：快递费 寄报告）';
+        } else if (key === 'housing') {
+            notePlaceholder = '交的是什么（如：12 月电费、一季度物业费）';
+        }
+
+        const patch = {
+            category: key,
+            isRoute: isRoute,
+            isHotel: isHotel,
+            isSubsidy: isSubsidy,
+            isSimple: isSimple,
+            fromPlaceholder: fromPlaceholder,
+            toPlacePlaceholder: toPlacePlaceholder,
+            notePlaceholder: notePlaceholder,
+        };
+
+        if (!this.data.isEdit && isRoute && !this.data.fromPlace && this.data.currentPlace) {
+            patch.fromPlace = this.data.currentPlace;
+        }
+        this.setData(patch);
+        if (!silent) {
+            this.recalc();
+        }
+    },
+
+    handleCategory(event) {
+        const key = event.currentTarget.dataset.key;
+        if (key === this.data.category) {
+            return;
+        }
+        this.applyCategory(key);
+    },
+
+    recalc() {
+        const category = this.data.category;
+        if (category === 'hotel') {
+            const nights = Math.max(0, Number(this.data.nights) || 0);
+            const unit = money.inputToCents(this.data.unitPrice);
+            const cents = nights * unit;
+            // 一张票管一段：入住日 + 晚数 = 离店日
+            const endDate = nights > 0 ? dateUtil.addDays(this.data.date, nights) : '';
+            this.setData({
+                amount: cents > 0 ? money.centsToInput(cents) : '',
+                endDate: endDate,
+                endDateDisplay: endDate,
+                endWeekdayText: endDate ? dateUtil.weekday(endDate) : '',
+                spanHint: nights > 0 && endDate
+                    ? dateUtil.dayLabel(this.data.date) + ' 入住 · ' + dateUtil.dayLabel(endDate) + ' ' + dateUtil.weekday(endDate) + ' 离店，共 ' + nights + ' 晚'
+                    : '填晚数，离店日自动算出来',
+                autoHint: nights > 0 && unit > 0
+                    ? nights + ' 晚 × ¥' + money.format(unit) + ' = ¥' + money.format(cents)
+                    : '填晚数和每晚价格，自动算总额',
+            });
+            return;
+        }
+        if (category === 'subsidy') {
+            const days = Math.max(0, Number(this.data.days) || 0);
+            const perDay = money.inputToCents(this.data.perDay);
+            const cents = days * perDay;
+            this.setData({
+                amount: cents > 0 ? money.centsToInput(cents) : '',
+                autoHint: days > 0 && perDay > 0
+                    ? days + ' 天 × ¥' + money.format(perDay) + ' = ¥' + money.format(cents)
+                    : '填天数，按标准自动算',
+            });
+            return;
+        }
+        this.setData({ autoHint: '' });
+    },
+
+    handleInput(event) {
+        const field = event.currentTarget.dataset.field;
+        const patch = {};
+        patch[field] = event.detail.value;
+        this.setData(patch);
+        if (field === 'nights' || field === 'unitPrice' || field === 'days' || field === 'perDay') {
+            this.recalc();
+        }
+    },
+
+    applyPicked(picked) {
+        if (picked.field !== 'date') {
+            return;
+        }
+        const value = picked.value;
+        const self = this;
+        this.setData({
+            date: value,
+            dateDisplay: value,
+            weekdayText: dateUtil.weekday(value),
+        }, function () {
+            if (self.data.category === 'hotel') {
+                self.recalc();
+            }
+        });
+    },
+
+    handleAddPhoto() {
+        const remain = 4 - this.data.photos.length;
+        if (remain <= 0) {
+            wx.showToast({ title: '最多 4 张', icon: 'none' });
+            return;
+        }
+        const self = this;
+        wx.chooseMedia({
+            count: remain,
+            mediaType: ['image'],
+            sizeType: ['compressed'],
+            sourceType: ['camera', 'album'],
+            success(res) {
+                const tasks = res.tempFiles.map(function (file) {
+                    return self.readAsDataUrl(file.tempFilePath);
+                });
+                Promise.all(tasks).then(function (list) {
+                    const photos = self.data.photos.concat(list.filter(Boolean).map(function (src, index) {
+                        return { id: 'p' + Date.now() + index, src: src };
+                    }));
+                    self.setData({ photos: photos });
+                }).catch(function () {
+                    wx.showToast({ title: '图片读取失败', icon: 'none' });
+                });
+            },
+        });
+    },
+
+    readAsDataUrl(filePath) {
+        function compress() {
+            return new Promise(function (resolve) {
+                wx.compressImage({
+                    src: filePath,
+                    quality: 25,
+                    compressedWidth: 720,
+                    success(res) {
+                        resolve(res.tempFilePath);
+                    },
+                    fail() {
+                        resolve(filePath);
+                    },
+                });
+            });
+        }
+        return compress().then(function (path) {
+            return new Promise(function (resolve) {
+                wx.getFileSystemManager().readFile({
+                    filePath: path,
+                    encoding: 'base64',
+                    success(res) {
+                        resolve('data:image/jpeg;base64,' + res.data);
+                    },
+                    fail() {
+                        resolve('');
+                    },
+                });
+            });
+        });
+    },
+
+    handlePhotoTap(event) {
+        const index = Number(event.currentTarget.dataset.index);
+        const urls = this.data.photos.map(function (item) {
+            return item.src;
+        });
+        if (!urls[index]) {
+            return;
+        }
+        wx.previewImage({ urls: urls, current: urls[index] });
+    },
+
+    handlePhotoRemove(event) {
+        const index = Number(event.currentTarget.dataset.index);
+        const photos = this.data.photos.slice();
+        photos.splice(index, 1);
+        this.setData({ photos: photos });
+    },
+
+    buildPayload() {
+        const category = this.data.category;
+        const amountCents = money.inputToCents(this.data.amount);
+        if (amountCents <= 0) {
+            return { error: '先把金额填上' };
+        }
+        if (ROUTE_KEYS.indexOf(category) >= 0 && !this.data.toPlace.trim()) {
+            return { error: '填一下终点，位置才能接着往下走' };
+        }
+
+        const now = Date.now();
+        const payload = {
+            id: this.data.isEdit ? this.data.id : idOf(),
+            date: this.data.date,
+            category: category,
+            amountCents: amountCents,
+            note: this.data.note.trim(),
+            invoiceNo: this.data.invoiceNo.trim(),
+            photoCount: this.data.photos.length,
+            updatedAt: now,
+        };
+
+        if (ROUTE_KEYS.indexOf(category) >= 0) {
+            payload.fromPlace = this.data.fromPlace.trim();
+            payload.toPlace = this.data.toPlace.trim();
+            if (category === 'train' || category === 'flight') {
+                payload.vehicleNo = this.data.vehicleNo.trim();
+                payload.city = this.data.toPlace.trim();
+            }
+        } else {
+            payload.city = this.data.city.trim() || this.data.currentPlace;
+        }
+
+        if (category === 'hotel') {
+            payload.hotelName = this.data.hotelName.trim();
+            payload.nights = Number(this.data.nights) || 1;
+            payload.unitPriceCents = money.inputToCents(this.data.unitPrice);
+            // 存下离店日，一张票对应一段日期
+            payload.endDate = dateUtil.addDays(this.data.date, payload.nights);
+        }
+        if (category === 'subsidy') {
+            payload.days = Number(this.data.days) || 1;
+            payload.perDayCents = money.inputToCents(this.data.perDay);
+        }
+
+        if (!this.data.isEdit) {
+            payload.createdAt = now;
+        }
+        return { data: payload, error: null };
+    },
+
+    handleSave() {
+        if (this.data.saving) {
+            return;
+        }
+        const built = this.buildPayload();
+        if (built.error) {
+            wx.showToast({ title: built.error, icon: 'none' });
+            return;
+        }
+        this.setData({ saving: true });
+        const result = this.data.isEdit
+            ? store.legStore.update(this.data.id, built.data)
+            : store.legStore.create(built.data);
+
+        if (result.error) {
+            this.setData({ saving: false });
+            wx.showToast({ title: '保存失败，请重试', icon: 'none' });
+            return;
+        }
+        store.savePhotos(built.data.id, this.data.photos.map(function (item) {
+            return item.src;
+        }));
+        // 从周期费用页过来的，记完把「已交日期」回写到账单，下次到期日自动往后推
+        if (this.data.billId) {
+            store.billStore.update(this.data.billId, { lastPaidDate: built.data.date });
+        }
+        wx.showToast({ title: '已记上', icon: 'success', duration: 900 });
+        setTimeout(function () {
+            wx.navigateBack();
+        }, 500);
+    },
+
+    handleDelete() {
+        this.setData({ confirmShow: true });
+    },
+
+    cancelDelete() {
+        this.setData({ confirmShow: false });
+    },
+
+    doDelete() {
+        this.setData({ confirmShow: false });
+        const self = this;
+        const leg = store.legStore.getById(self.data.id).data;
+        const result = store.legStore.remove(self.data.id);
+        if (result.error) {
+            self.setData({ errorText: '删除失败，请重试' });
+            return;
+        }
+        store.savePhotos(self.data.id, []);
+        // 自动补的补贴被手动删掉，就把这天记成「别再补」，否则一刷新又长回来
+        if (leg && leg.auto && leg.category === 'subsidy' && leg.date) {
+            const settings = store.getSettings();
+            const skip = (settings.autoSubsidy.skipDates || []).slice();
+            if (skip.indexOf(leg.date) < 0) {
+                skip.push(leg.date);
+            }
+            store.saveSettings({ autoSubsidy: { skipDates: skip } });
+        }
+        wx.showToast({ title: '已删除', icon: 'success', duration: 800 });
+        setTimeout(function () {
+            wx.navigateBack();
+        }, 400);
+    },
+    /* 页内选择器：字面定义，避免依赖运行时混入 */
+    dpOpen(event) {
+        return picker.datePickerMethods.dpOpen.call(this, event);
+    },
+    dpShift(event) {
+        return picker.datePickerMethods.dpShift.call(this, event);
+    },
+    dpPick(event) {
+        return picker.datePickerMethods.dpPick.call(this, event);
+    },
+    dpPickToday(event) {
+        return picker.datePickerMethods.dpPickToday.call(this, event);
+    },
+    dpClose(event) {
+        return picker.datePickerMethods.dpClose.call(this, event);
+    },
+    dpNoop(event) {
+        return picker.datePickerMethods.dpNoop.call(this, event);
+    },
+
+};
+
+Page(PAGE);
+
+  };
+  defs["pages/index/index"] = function (module, exports, require) {
+const ledger = require("utils/ledger");
+const expenseUtil = require("utils/expense");
+const store = require("utils/store");
+const money = require("utils/money");
+const dateUtil = require("utils/date");
+const recurring = require("utils/recurring");
+
+function pad(value) {
+    return value < 10 ? '0' + value : String(value);
+}
+
+/** 当前钟点 HH:mm，用来判断今天是否已经过了提醒时间 */
+function clockNow() {
+    const now = new Date();
+    return pad(now.getHours()) + ':' + pad(now.getMinutes());
+}
+
+Page({
+    data: {
+        viewState: 'loading',
+        docNo: '',
+        ownerText: '',
+        place: null,
+        streak: { active: false, days: 0, totalText: '0.00', legCount: 0, gapToToday: 0 },
+        routes: [],
+        groups: [],
+        totals: { totalCents: 0, totalText: '0.00', upperText: '零元整', count: 0, photoCount: 0, breakdown: [] },
+        pending: { totalText: '0.00', count: 0 },
+        hasData: false,
+        errorText: '',
+        reminder: { show: false, sub: '', billText: '', todayCount: 0 },
+        autoInfo: { on: false, text: '' },
+    },
+
+    onShow() {
+        this.load();
+    },
+
+    onPullDownRefresh() {
+        this.load();
+        wx.stopPullDownRefresh();
+    },
+
+    load() {
+        const todayStr = dateUtil.today();
+
+        // 先把今天该补的驻场补贴补上，再读数据，否则本程累计和待报销会少这一笔
+        recurring.syncAutoSubsidy(store, todayStr);
+
+        const legsResult = store.legStore.list();
+        if (legsResult.error) {
+            this.setData({ viewState: 'error', errorText: '读取本机数据失败，请重试。' });
+            return;
+        }
+        const reportsResult = store.reportStore.list();
+        const bills = store.billStore.list().data;
+        const settings = store.getSettings();
+        const legs = legsResult.data;
+        const reports = reportsResult.data;
+        const pending = ledger.pendingLegs(legs, reports);
+        const pendingSum = expenseUtil.summarize(pending);
+        const streak = ledger.tripStreak(legs, settings.homeBase);
+        const place = ledger.currentPlace(legs);
+        const now = new Date();
+        const ownerParts = [];
+        if (settings.ownerName) {
+            ownerParts.push(settings.ownerName);
+        }
+        if (settings.department) {
+            ownerParts.push(settings.department);
+        }
+
+        const todayLegs = legs.filter(function (leg) {
+            return leg.date === todayStr;
+        });
+
+        // 提醒的是「记账」，不是催缴费；账上已经记了就不打扰
+        const reminderCfg = recurring.reminderConfig(settings.reminder);
+        const hit = recurring.reminderHit(reminderCfg, todayStr);
+        const overdueTime = clockNow() >= reminderCfg.time;
+        const dueNames = bills.filter(function (bill) {
+            const status = recurring.billStatus(bill, todayStr);
+            return status.key === 'due' || status.key === 'overdue';
+        }).map(function (bill) {
+            return bill.name;
+        }).slice(0, 3);
+
+        const reminder = {
+            show: hit && todayLegs.length === 0,
+            sub: recurring.cycleText(reminderCfg.cycle, reminderCfg.every) + ' ' + reminderCfg.time
+                + (overdueTime ? ' · 已经过点，现在补上' : ' 提醒你'),
+            billText: dueNames.length ? dueNames.join('、') + ' 这期也该记了' : '',
+            todayCount: todayLegs.length,
+        };
+
+        // 自动补贴的状态：记到哪天、共几天，让用户知道它真的在跑
+        const autoCfg = settings.autoSubsidy;
+        let autoInfo = { on: false, text: '' };
+        if (autoCfg.on && autoCfg.place) {
+            let lastDate = '';
+            let count = 0;
+            legs.forEach(function (leg) {
+                if (!leg.auto || leg.category !== 'subsidy') {
+                    return;
+                }
+                count += 1;
+                if (leg.date > lastDate) {
+                    lastDate = leg.date;
+                }
+            });
+            autoInfo = {
+                on: true,
+                text: '驻场补贴 ¥' + money.format(settings.subsidyPerDayCents) + ' / 天 · ' + autoCfg.place
+                    + (count ? ' · 已自动记 ' + count + ' 天（到 ' + dateUtil.dayLabel(lastDate) + '）' : ''),
+            };
+        }
+
+        this.setData({
+            viewState: legs.length ? 'ready' : 'empty',
+            docNo: now.getFullYear() + ' 年 ' + (now.getMonth() + 1) + ' 月',
+            ownerText: ownerParts.length ? ownerParts.join(' · ') : '未填写报销人，去「我的」完善',
+            place: place,
+            streak: streak,
+            routes: ledger.recentRoutes(legs, 5),
+            groups: expenseUtil.groupByDate(legs),
+            totals: expenseUtil.summarize(legs),
+            pending: {
+                totalText: pendingSum.totalText,
+                count: pendingSum.count,
+            },
+            hasData: legs.length > 0,
+            reminder: reminder,
+            autoInfo: autoInfo,
+        });
+    },
+
+    handleAdd() {
+        wx.navigateTo({ url: '/pages/entry/entry' });
+    },
+
+    handleQuick(event) {
+        const category = event.currentTarget.dataset.category;
+        wx.navigateTo({ url: '/pages/entry/entry?category=' + category });
+    },
+
+    handleEdit(event) {
+        const id = event.currentTarget.dataset.id;
+        if (!id) {
+            return;
+        }
+        wx.navigateTo({ url: '/pages/entry/entry?id=' + id });
+    },
+
+    handleGoReports() {
+        wx.switchTab({ url: '/pages/reports/reports' });
+    },
+
+    handleGoPeriod() {
+        wx.navigateTo({ url: '/pages/period/period' });
+    },
+
+    handleRetry() {
+        this.setData({ viewState: 'loading' });
+        this.load();
+    },
+});
+
+  };
+  window.MP.registrationName = "index";
+  req("pages/index/index");
+  window.MP.registrationName = null;
+  window.MP.registrationName = "entry";
+  req("pages/entry/entry");
+  window.MP.registrationName = null;
+  window.MP.registrationName = "reports";
+  req("pages/reports/reports");
+  window.MP.registrationName = null;
+  window.MP.registrationName = "report";
+  req("pages/report/report");
+  window.MP.registrationName = null;
+  window.MP.registrationName = "period";
+  req("pages/period/period");
+  window.MP.registrationName = null;
+  window.MP.registrationName = "stats";
+  req("pages/stats/stats");
+  window.MP.registrationName = null;
+  window.MP.registrationName = "settings";
+  req("pages/settings/settings");
+  window.MP.registrationName = null;
+})();

@@ -1,0 +1,90 @@
+<view class="page">
+    <view class="page-head">
+        <view class="yearbar">
+            <view class="year-nav" bindtap="handlePrev">‹</view>
+            <view class="year-text num" bindtap="openYearPicker">{{year}} 年</view>
+            <view class="year-nav" bindtap="handleNext">›</view>
+        </view>
+
+    </view>
+
+    <view class="pk-inline" wx:if="{{lp.show}}">
+        <view class="pk-head">
+            <view class="pk-side" bindtap="lpClose">取消</view>
+        </view>
+        <view class="pk-chips pk-chips-wrap">
+            <view class="pk-chip pk-chip-wide {{lp.value === item ? 'pk-chip-on' : ''}}"
+                  wx:for="{{lp.items}}"
+                  wx:key="*this"
+                  data-value="{{item}}"
+                  bindtap="lpPick">{{item}}</view>
+        </view>
+    </view>
+
+    <!-- 总额 -->
+    <view class="sheet total-card">
+        <view class="tc-label">全年差旅支出</view>
+        <view class="tc-amt num">¥{{summary.totalText}}</view>
+        <view class="tc-grid">
+            <view class="tc-item">
+                <text class="tc-v num">{{summary.activeDays}}</text>
+                <text class="tc-k">在途天数</text>
+            </view>
+            <view class="tc-item">
+                <text class="tc-v num">{{summary.count}}</text>
+                <text class="tc-k">流水笔数</text>
+            </view>
+            <view class="tc-item">
+                <text class="tc-v num">{{summary.avgText}}</text>
+                <text class="tc-k">日均</text>
+            </view>
+        </view>
+    </view>
+
+    <view class="sheet empty" wx:if="{{!hasData}}">
+        <view class="empty-title">这一年还没有记录</view>
+        <view class="empty-text">回「流水」页记上第一笔，这里就会自动生成全年账单。</view>
+    </view>
+
+    <block wx:else>
+        <!-- 月度 -->
+        <view class="section-title">每月支出</view>
+        <view class="sheet card">
+            <view class="bars">
+                <view class="bar-col" wx:for="{{months}}" wx:key="key">
+                    <view class="bar-wrap">
+                        <view class="bar {{item.hasData ? 'bar-on' : ''}}" style="height:{{item.height}}%"></view>
+                    </view>
+                    <text class="bar-label">{{item.label}}</text>
+                </view>
+            </view>
+        </view>
+
+        <!-- 构成 -->
+        <view class="section-title">钱花在哪儿</view>
+        <view class="sheet card">
+            <view class="bd" wx:for="{{breakdown}}" wx:key="key">
+                <view class="bd-dot" style="background: {{item.color}}"></view>
+                <view class="bd-main">
+                    <view class="bd-top">
+                        <text class="bd-name">{{item.name}}</text>
+                        <text class="bd-val num">¥{{item.text}}</text>
+                    </view>
+                    <view class="bd-track">
+                        <view class="bd-fill" style="width:{{item.ratio}}%;background:{{item.color}}"></view>
+                    </view>
+                </view>
+            </view>
+        </view>
+
+        <!-- 城市 -->
+        <view class="section-title" wx:if="{{cities.length > 0}}">去过哪儿</view>
+        <view class="sheet card city-card" wx:if="{{cities.length > 0}}">
+            <view class="city" wx:for="{{cities}}" wx:key="name">
+                <text class="city-name">{{item.name}}</text>
+                <text class="city-val num">¥{{item.text}}</text>
+            </view>
+        </view>
+    </block>
+
+</view>

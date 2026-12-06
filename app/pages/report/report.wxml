@@ -1,0 +1,66 @@
+<view class="page">
+    <view class="state-box" wx:if="{{viewState === 'loading'}}">
+        <view class="spinner"></view>
+        <text class="state-text">排版中</text>
+    </view>
+
+    <view class="state-box" wx:elif="{{viewState === 'error'}}">
+        <text class="state-title">这张单子不见了</text>
+        <text class="state-text">可能已被撤销，回上一页看看。</text>
+    </view>
+
+    <block wx:else>
+        <view class="meta-line">
+            <view class="seal seal-{{statusTone}}">{{statusText}}</view>
+            <text class="meta-text num">{{rangeText}} · {{countText}} · ¥{{totalText}}</text>
+        </view>
+
+        <view class="paper">
+            <canvas type="2d" id="reportCanvas" canvas-id="reportCanvas" class="canvas" style="width:690rpx;height:{{canvasHeightRpx}}rpx"></canvas>
+        </view>
+
+        <!-- 长单分页：每页就是一张 A4 -->
+        <view class="pager" wx:if="{{pageTotal > 1}}">
+            <view class="pager-btn {{pageIndex === 0 ? 'is-off' : ''}}" bindtap="handlePrevPage">上一页</view>
+            <text class="pager-mid num">第 {{pageIndex + 1}} 页 / 共 {{pageTotal}} 页</text>
+            <view class="pager-btn {{pageIndex === pageTotal - 1 ? 'is-off' : ''}}" bindtap="handleNextPage">下一页</view>
+        </view>
+
+        <view class="hint">{{pageTotal > 1 ? '共 ' + pageTotal + ' 页，每页一张 A4，按页序打印' : '长按单据可保存或转发'}}</view>
+
+        <view class="actions">
+            <view class="btn-ghost act" bindtap="saveToAlbum">{{exporting ? '导出中…' : '存到相册'}}</view>
+            <view class="btn-primary act act-main" bindtap="exportImage">{{exporting ? '导出中…' : '预览大图'}}</view>
+        </view>
+
+        <view class="sub-actions">
+            <view class="sub-btn" bindtap="handleCopyText">复制明细</view>
+            <view class="sub-btn" wx:if="{{status !== 'settled'}}" bindtap="handleAdvanceStatus">{{status === 'draft' ? '标记已提交' : '标记已到账'}}</view>
+            <view class="sub-btn sub-danger" bindtap="handleRemove">撤销单据</view>
+        </view>
+
+        <view class="foot-tip">撤销后流水回到「待报销」，可以重新打包。</view>
+    </block>
+
+    <!-- 撤销确认 -->
+    <view class="cf-mask" wx:if="{{confirmShow}}" bindtap="cancelRemove"></view>
+    <view class="cf-panel" wx:if="{{confirmShow}}">
+        <view class="cf-title">撤销这张报销单？</view>
+        <view class="cf-text">单据会删掉，里面的流水回到「待报销」。已经发给财务的话，谨慎操作。</view>
+        <view class="cf-actions">
+            <view class="cf-btn" bindtap="cancelRemove">取消</view>
+            <view class="cf-btn cf-btn-ok" bindtap="doRemove">撤销</view>
+        </view>
+    </view>
+
+    <!-- 相册权限 -->
+    <view class="cf-mask" wx:if="{{authShow}}" bindtap="cancelAuth"></view>
+    <view class="cf-panel" wx:if="{{authShow}}">
+        <view class="cf-title">需要相册权限</view>
+        <view class="cf-text">保存报销单要允许访问相册。到设置里打开「保存到相册」，回来再点一次。</view>
+        <view class="cf-actions">
+            <view class="cf-btn" bindtap="cancelAuth">稍后</view>
+            <view class="cf-btn cf-btn-ok" bindtap="handleOpenSetting">去设置</view>
+        </view>
+    </view>
+</view>
