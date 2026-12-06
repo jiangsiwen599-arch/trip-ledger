@@ -61,6 +61,11 @@
                 <text class="fclear" wx:if="{{autoEnd}}" data-field="endDate" catchtap="handleAutoClear">清除</text>
                 <text class="fchev">›</text>
             </view>
+            <view class="frow" bindtap="handleResyncSubsidy">
+                <text class="flabel">重算补贴</text>
+                <text class="fvalue">{{resyncArmed ? '再点一次确认' : '删掉自动的，按现在规则重来'}}</text>
+                <text class="fchev">›</text>
+            </view>
 
             <view class="pk-inline" wx:if="{{dp.show}}">
                 <view class="pk-head">

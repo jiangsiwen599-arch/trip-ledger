@@ -837,6 +837,7 @@ const PAGE = {
         autoEnd: '',
         autoText: '未开启',
         autoSkipHolidays: true,
+        resyncArmed: false,
         locating: false,
     },
 
@@ -1007,8 +1008,43 @@ const PAGE = {
         this.setData({ tipText: next ? '法定节假日不自动补（元旦、春节、国庆这些）' : '法定节假日也照常补' });
     },
 
-    handleAutoPlaceBlur(event) {
-        const place = (event.detail.value || '').trim();
+    /**
+     * 重算补贴：先删掉所有「自动生成」的补贴，再按现在的规则补一遍。
+     * 手动记的补贴、别的类别一律不碰。
+     * 两下确认，第一下只提示 —— 删数据不弹系统框，避免误触。
+     */
+    handleResyncSubsidy() {
+        if (!this.data.resyncArmed) {
+            const self = this;
+            this.setData({ resyncArmed: true, tipText: '再点一次就重算：自动生成的补贴会全删掉，再按现在的规则补' });
+            setTimeout(function () {
+                if (self.data && self.data.resyncArmed) {
+                    self.setData({ resyncArmed: false, tipText: '' });
+                }
+            }, 5000);
+            return;
+        }
+
+        const legs = store.legStore.list().data || [];
+        const keep = legs.filter(function (leg) {
+            return !(leg.category === 'subsidy' && leg.auto);
+        });
+        const dropped = legs.length - keep.length;
+        store.legStore.replaceAll(keep);
+        // 手动跳过的日期一并清掉，否则重算时还是按旧的跳过名单
+        store.saveSettings({ autoSubsidy: { skipDates: [] } });
+
+        const result = recurring.syncAutoSubsidy(store, dateUtil.today());
+        this.setData({
+            resyncArmed: false,
+            tipText: '删掉 ' + dropped + ' 笔旧补贴，按现在规则补了 ' + result.added + ' 笔' +
+                (result.plan.capped ? '（只往前补 92 天）' : '') +
+                (result.plan.skippedHolidays.length ? '，跳过 ' + result.plan.skippedHolidays.length + ' 天法定节假日' : ''),
+        });
+        this.load();
+    },
+
+    handleAutoPlaceBlur(event) {        const place = (event.detail.value || '').trim();
         this.saveAuto({ place: place });
         if (!place) {
             this.setData({ tipText: '点「定位」或手填驻场地点，自动补贴要用它做城市' });
@@ -2627,12 +2663,17 @@ function autoSubsidyPlan(legs, settings, todayStr, placeHint) {
         empty.reason = 'no-amount';
         return empty;
     }
-    const start = cfg.startDate || todayStr;
+    const origin = cfg.startDate || todayStr;
     const stop = cfg.endDate && cfg.endDate < todayStr ? cfg.endDate : todayStr;
-    if (!start || !stop || stop < start) {
+    if (!origin || !stop || stop < origin) {
         empty.reason = 'no-range';
         return empty;
     }
+
+    // 上限是从「结束那天」往前数的：开始日期可能填在几个月前，
+    // 从它往后数 92 天，窗口就永远卡在那一段，今天这笔反而补不进来。
+    const capped = dateUtil.dayCount(origin, stop) > MAX_BACKFILL_DAYS;
+    const start = capped ? dateUtil.addDays(stop, -(MAX_BACKFILL_DAYS - 1)) : origin;
 
     // 已有的补贴记录、被手动删掉的日期，都不再补
     const covered = {};
@@ -2648,7 +2689,6 @@ function autoSubsidyPlan(legs, settings, todayStr, placeHint) {
     });
 
     const days = dateUtil.eachDay(start, stop, MAX_BACKFILL_DAYS);
-    const capped = dateUtil.dayCount(start, stop) > MAX_BACKFILL_DAYS;
     // 法定节假日默认不补：人在家过节，这笔钱不该记
     const skipHolidays = cfg.skipHolidays !== false;
     const stamp = Date.now();

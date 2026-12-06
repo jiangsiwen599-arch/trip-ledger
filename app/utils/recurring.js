@@ -296,12 +296,17 @@ function autoSubsidyPlan(legs, settings, todayStr, placeHint) {
         empty.reason = 'no-amount';
         return empty;
     }
-    const start = cfg.startDate || todayStr;
+    const origin = cfg.startDate || todayStr;
     const stop = cfg.endDate && cfg.endDate < todayStr ? cfg.endDate : todayStr;
-    if (!start || !stop || stop < start) {
+    if (!origin || !stop || stop < origin) {
         empty.reason = 'no-range';
         return empty;
     }
+
+    // 上限是从「结束那天」往前数的：开始日期可能填在几个月前，
+    // 从它往后数 92 天，窗口就永远卡在那一段，今天这笔反而补不进来。
+    const capped = dateUtil.dayCount(origin, stop) > MAX_BACKFILL_DAYS;
+    const start = capped ? dateUtil.addDays(stop, -(MAX_BACKFILL_DAYS - 1)) : origin;
 
     // 已有的补贴记录、被手动删掉的日期，都不再补
     const covered = {};
@@ -317,7 +322,6 @@ function autoSubsidyPlan(legs, settings, todayStr, placeHint) {
     });
 
     const days = dateUtil.eachDay(start, stop, MAX_BACKFILL_DAYS);
-    const capped = dateUtil.dayCount(start, stop) > MAX_BACKFILL_DAYS;
     // 法定节假日默认不补：人在家过节，这笔钱不该记
     const skipHolidays = cfg.skipHolidays !== false;
     const stamp = Date.now();

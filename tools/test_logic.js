@@ -267,6 +267,21 @@ check('没填地点就不补', recurring.autoSubsidyPlan([], {
     autoSubsidy: { on: true, place: '', startDate: '2026-12-01' },
 }, '2026-12-06').items.length, 0);
 
+// 开始日填在很久以前时，92 天上限要从今天往前数。
+// 从开始日往后数的话，窗口永远卡在开头那 92 天，今天这一笔反而补不进来。
+console.log('== 补记上限：窗口跟着今天走 ==');
+const longPlan = recurring.autoSubsidyPlan([], {
+    subsidyPerDayCents: 8000,
+    autoSubsidy: { on: true, place: '渭南', startDate: '2026-01-01', endDate: '' },
+}, '2026-12-06');
+check('长区间被截到 92 天', longPlan.capped, true);
+check('末日就是今天', longPlan.items[longPlan.items.length - 1].date, '2026-12-06');
+check('窗口从今天往前数 91 天', longPlan.items[0].date, '2026-09-06');
+check('生成天数 = 92 减去法定节假日', longPlan.items.length, 92 - longPlan.skippedHolidays.length);
+check('国庆那几天没记', longPlan.skippedHolidays.some(function (item) {
+    return item.day === '2026-10-01';
+}), true);
+
 console.log('== 自动补记落库：只补一次 ==');
 store.saveSettings({ subsidyPerDayCents: 8000 });
 store.saveSettings({ autoSubsidy: { on: true, place: '渭南', startDate: '2026-12-01', endDate: '' } });
