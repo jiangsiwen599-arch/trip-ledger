@@ -22,3 +22,7 @@ Thumbs.db
 
 # 小程序端的本地依赖
 app/node_modules/
+
+# 临时与凭据
+.tmp/
+.gh_tripledger_token
