@@ -9,7 +9,8 @@ on:
 
 jobs:
   build:
-    runs-on: macos-15
+    # macos-15 池在高峰时段常排队十几分钟后被取消，换 macos-14 的空闲池更容易排到
+    runs-on: macos-14
     timeout-minutes: 40
 
     steps:
