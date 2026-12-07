@@ -100,6 +100,17 @@ check('首组日期（倒序）', groups[0].date, d3);
 check('首组小计', groups[0].totalText, '315.00');
 check('中间组小计', groups[1].totalText, '358.00');
 
+console.log('== 每天的排序：补贴在最前 ==');
+const mix = [
+    { id: 's1', date: d2, category: 'subsidy', amountCents: 4500, days: 1, perDayCents: 4500, city: '渭南', createdAt: 9 },
+    { id: 's2', date: d2, category: 'taxi', amountCents: 2200, fromPlace: '医院', toPlace: '酒店', createdAt: 4 },
+    { id: 's3', date: d2, category: 'meal', amountCents: 2600, note: '午饭', createdAt: 5 },
+];
+const mixed = expenseUtil.groupByDate(mix)[0].items;
+check('补贴排当天第一（录入最晚也是第一）', mixed[0].category, 'subsidy');
+check('其余按录入先后', mixed[1].category, 'taxi');
+check('餐饮压后', mixed[2].category, 'meal');
+
 console.log('== 打包报销 ==');
 const picked = ledger.pickRange(stored, d1, d2);
 check('区间命中', picked.length, 4);
@@ -250,6 +261,12 @@ check('带自动标记，方便识别', autoPlan.items[0].auto, true);
 check('已经有补贴记录的那天不重复补', recurring.autoSubsidyPlan(
     [{ id: 'x', date: '2026-12-03', category: 'subsidy', amountCents: 8000 }], autoSettings, '2026-12-06'
 ).items.length, 5);
+// 手记一笔「天数 4」的补贴占 4 天，这 4 天都不该再补，否则翻倍
+check('一笔顶 4 天的补贴，那 4 天都不重复补', recurring.autoSubsidyPlan(
+    [{ id: 'y', date: '2026-12-01', category: 'subsidy', amountCents: 32000, days: 4 }], autoSettings, '2026-12-06'
+).items.length, 2);
+check('多天补贴的区间按天数算', ledger.spanOf({ date: '2026-12-01', category: 'subsidy', days: 4 }).end, '2026-12-04');
+check('单天补贴仍是单日', ledger.spanOf({ date: '2026-12-01', category: 'subsidy', days: 1 }).end, '2026-12-01');
 check('手动删掉的日期不再补', recurring.autoSubsidyPlan([], {
     subsidyPerDayCents: 8000,
     autoSubsidy: { on: true, place: '渭南', startDate: '2026-12-01', endDate: '', skipDates: ['2026-12-04'] },

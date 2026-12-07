@@ -125,6 +125,13 @@ function groupByDate(list) {
     order.forEach(function (key) {
         const group = map[key];
         group.items.sort(function (a, b) {
+            // 补贴是当天「先有的那笔」：先看到 45，再看当天实际花掉多少，
+            // 读起来跟「领了补贴 → 花出去」的顺序一致。其余仍按录入先后。
+            const sa = a.category === 'subsidy' ? 0 : 1;
+            const sb = b.category === 'subsidy' ? 0 : 1;
+            if (sa !== sb) {
+                return sa - sb;
+            }
             return a.createdAt - b.createdAt;
         });
         group.totalText = money.format(group.totalCents);

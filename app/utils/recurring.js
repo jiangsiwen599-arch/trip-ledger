@@ -309,10 +309,15 @@ function autoSubsidyPlan(legs, settings, todayStr, placeHint) {
     const start = capped ? dateUtil.addDays(stop, -(MAX_BACKFILL_DAYS - 1)) : origin;
 
     // 已有的补贴记录、被手动删掉的日期，都不再补
+    // 一笔补贴可能顶好几天（手记时天数填 4），它占的每一天都算已记，否则会补成双份
     const covered = {};
     legs.forEach(function (leg) {
-        if (leg.category === 'subsidy' && leg.date && !covered[leg.date]) {
-            covered[leg.date] = true;
+        if (leg.category !== 'subsidy' || !leg.date) {
+            return;
+        }
+        const span = Math.max(1, Number(leg.days) || 1);
+        for (let i = 0; i < span; i += 1) {
+            covered[i === 0 ? leg.date : dateUtil.addDays(leg.date, i)] = true;
         }
     });
     (cfg.skipDates || []).forEach(function (day) {

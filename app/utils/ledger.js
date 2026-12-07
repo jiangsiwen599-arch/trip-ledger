@@ -86,6 +86,11 @@ function spanOf(leg) {
     if (!start) {
         return null;
     }
+    // 一笔补贴可能顶好几天（手记时天数填 4），单据和轴上要按区间显示
+    if (leg.category === 'subsidy') {
+        const days = Math.max(1, Number(leg.days) || 1);
+        return { start: start, end: days > 1 ? dateUtil.addDays(start, days - 1) : start };
+    }
     if (leg.category !== 'hotel') {
         return { start: start, end: start };
     }
